@@ -78,30 +78,30 @@ These are community observations for a local MCP server. They cover one client v
 <!-- compatibility:start -->
 | Agent | Latest reports for 0.4.0 | Community test |
 | --- | --- | --- |
-| [Antigravity CLI](https://antigravity.google/docs/mcp/?tab=cli) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Antigravity%20CLI%20with%20Checkpoint%20Drive%20%28antigravity-cli%29%22) |
-| [Antigravity IDE](https://antigravity.google/docs/mcp/?tab=ide) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Antigravity%20IDE%20with%20Checkpoint%20Drive%20%28antigravity-ide%29%22) |
-| [Claude Code](https://code.claude.com/docs/en/mcp) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Claude%20Code%20with%20Checkpoint%20Drive%20%28claude-code%29%22) |
-| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Claude%20Desktop%20with%20Checkpoint%20Drive%20%28claude-desktop%29%22) |
-| [Cline CLI](https://docs.cline.bot/mcp/mcp-overview) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Cline%20CLI%20with%20Checkpoint%20Drive%20%28cline-cli%29%22) |
-| [Cline in VS Code](https://docs.cline.bot/mcp/mcp-overview) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Cline%20in%20VS%20Code%20with%20Checkpoint%20Drive%20%28cline-vscode%29%22) |
-| [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Codex%20CLI%20with%20Checkpoint%20Drive%20%28codex-cli%29%22) |
-| [Codex desktop](https://learn.chatgpt.com/docs/extend/mcp) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Codex%20desktop%20with%20Checkpoint%20Drive%20%28codex-desktop%29%22) |
-| [Codex IDE extension](https://developers.openai.com/codex/mcp/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Codex%20IDE%20extension%20with%20Checkpoint%20Drive%20%28codex-ide%29%22) |
-| [Continue in VS Code](https://docs.continue.dev/customize/deep-dives/mcp) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Continue%20in%20VS%20Code%20with%20Checkpoint%20Drive%20%28continue-vscode%29%22) |
-| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20GitHub%20Copilot%20CLI%20with%20Checkpoint%20Drive%20%28copilot-cli%29%22) |
-| [GitHub Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20GitHub%20Copilot%20in%20VS%20Code%20with%20Checkpoint%20Drive%20%28copilot-vscode%29%22) |
-| [Cursor](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-cursor.md) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Cursor%20with%20Checkpoint%20Drive%20%28cursor%29%22) |
-| [Devin Local](https://docs.devin.ai/desktop/devin-local/customizations) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Devin%20Local%20with%20Checkpoint%20Drive%20%28devin-local%29%22) |
-| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Gemini%20CLI%20with%20Checkpoint%20Drive%20%28gemini-cli%29%22) |
-| [goose CLI](https://goose-docs.ai/docs/getting-started/using-extensions/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20goose%20CLI%20with%20Checkpoint%20Drive%20%28goose-cli%29%22) |
-| [goose Desktop](https://goose-docs.ai/docs/getting-started/using-extensions/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20goose%20Desktop%20with%20Checkpoint%20Drive%20%28goose-desktop%29%22) |
-| [Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Grok%20Build%20Agents%20Window%20with%20Checkpoint%20Drive%20%28grok-build%29%22) |
-| [JetBrains AI Assistant](https://www.jetbrains.com/help/ai-assistant/mcp.html) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20JetBrains%20AI%20Assistant%20with%20Checkpoint%20Drive%20%28jetbrains-ai%29%22) |
-| [Kiro CLI](https://kiro.dev/docs/mcp/configuration/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Kiro%20CLI%20with%20Checkpoint%20Drive%20%28kiro-cli%29%22) |
-| [Kiro IDE](https://kiro.dev/docs/mcp/configuration/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Kiro%20IDE%20with%20Checkpoint%20Drive%20%28kiro-ide%29%22) |
-| [OpenCode](https://opencode.ai/docs/mcp-servers/) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20OpenCode%20with%20Checkpoint%20Drive%20%28opencode%29%22) |
-| [Windsurf](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-windsurf.md) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Windsurf%20with%20Checkpoint%20Drive%20%28windsurf%29%22) |
-| [Zed](https://zed.dev/docs/ai/mcp) | Awaiting report | [Find issue](https://github.com/gunveer-sandhu/checkpoint-drive/issues?q=is%3Aissue%20in%3Atitle%20%22Test%20Zed%20with%20Checkpoint%20Drive%20%28zed%29%22) |
+| [Antigravity CLI](https://antigravity.google/docs/mcp/?tab=cli) | Awaiting report | [#2](https://github.com/gunveer-sandhu/checkpoint-drive/issues/2) |
+| [Antigravity IDE](https://antigravity.google/docs/mcp/?tab=ide) | Awaiting report | [#3](https://github.com/gunveer-sandhu/checkpoint-drive/issues/3) |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | Awaiting report | [#1](https://github.com/gunveer-sandhu/checkpoint-drive/issues/1) |
+| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | Awaiting report | [#4](https://github.com/gunveer-sandhu/checkpoint-drive/issues/4) |
+| [Cline CLI](https://docs.cline.bot/mcp/mcp-overview) | Awaiting report | [#5](https://github.com/gunveer-sandhu/checkpoint-drive/issues/5) |
+| [Cline in VS Code](https://docs.cline.bot/mcp/mcp-overview) | Awaiting report | [#6](https://github.com/gunveer-sandhu/checkpoint-drive/issues/6) |
+| [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | Awaiting report | [#7](https://github.com/gunveer-sandhu/checkpoint-drive/issues/7) |
+| [Codex desktop](https://learn.chatgpt.com/docs/extend/mcp) | Awaiting report | [#8](https://github.com/gunveer-sandhu/checkpoint-drive/issues/8) |
+| [Codex IDE extension](https://developers.openai.com/codex/mcp/) | Awaiting report | [#9](https://github.com/gunveer-sandhu/checkpoint-drive/issues/9) |
+| [Continue in VS Code](https://docs.continue.dev/customize/deep-dives/mcp) | Awaiting report | [#10](https://github.com/gunveer-sandhu/checkpoint-drive/issues/10) |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | Awaiting report | [#11](https://github.com/gunveer-sandhu/checkpoint-drive/issues/11) |
+| [GitHub Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Awaiting report | [#12](https://github.com/gunveer-sandhu/checkpoint-drive/issues/12) |
+| [Cursor](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-cursor.md) | Awaiting report | [#13](https://github.com/gunveer-sandhu/checkpoint-drive/issues/13) |
+| [Devin Local](https://docs.devin.ai/desktop/devin-local/customizations) | Awaiting report | [#14](https://github.com/gunveer-sandhu/checkpoint-drive/issues/14) |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | Awaiting report | [#15](https://github.com/gunveer-sandhu/checkpoint-drive/issues/15) |
+| [goose CLI](https://goose-docs.ai/docs/getting-started/using-extensions/) | Awaiting report | [#16](https://github.com/gunveer-sandhu/checkpoint-drive/issues/16) |
+| [goose Desktop](https://goose-docs.ai/docs/getting-started/using-extensions/) | Awaiting report | [#17](https://github.com/gunveer-sandhu/checkpoint-drive/issues/17) |
+| [Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp) | Awaiting report | [#18](https://github.com/gunveer-sandhu/checkpoint-drive/issues/18) |
+| [JetBrains AI Assistant](https://www.jetbrains.com/help/ai-assistant/mcp.html) | Awaiting report | [#19](https://github.com/gunveer-sandhu/checkpoint-drive/issues/19) |
+| [Kiro CLI](https://kiro.dev/docs/mcp/configuration/) | Awaiting report | [#20](https://github.com/gunveer-sandhu/checkpoint-drive/issues/20) |
+| [Kiro IDE](https://kiro.dev/docs/mcp/configuration/) | Awaiting report | [#21](https://github.com/gunveer-sandhu/checkpoint-drive/issues/21) |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/) | Awaiting report | [#22](https://github.com/gunveer-sandhu/checkpoint-drive/issues/22) |
+| [Windsurf](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-windsurf.md) | Awaiting report | [#23](https://github.com/gunveer-sandhu/checkpoint-drive/issues/23) |
+| [Zed](https://zed.dev/docs/ai/mcp) | Awaiting report | [#24](https://github.com/gunveer-sandhu/checkpoint-drive/issues/24) |
 <!-- compatibility:end -->
 
 </details>

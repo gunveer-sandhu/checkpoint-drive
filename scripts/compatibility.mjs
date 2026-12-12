@@ -70,9 +70,14 @@ function inputs() {
   check(typeof release === "string" && version.test(release), "Invalid package version.");
   check(Array.isArray(agents) && agents.length, "Expected at least one registered agent.");
   const ids = new Set();
+  const issues = new Set();
   for (const a of agents) {
     check(
-      exact(a, ["id", "name", "docs", "note"]) &&
+      (exact(a, ["id", "name", "docs", "note"]) ||
+        (exact(a, ["id", "name", "docs", "note", "issue"]) &&
+          Number.isSafeInteger(a.issue) &&
+          a.issue > 0 &&
+          !issues.has(a.issue))) &&
         typeof a.id === "string" &&
         slug.test(a.id) &&
         !ids.has(a.id) &&
@@ -87,6 +92,7 @@ function inputs() {
       "Invalid or duplicate agent entry.",
     );
     ids.add(a.id);
+    if (a.issue) issues.add(a.issue);
   }
   return { agents, ids, release };
 }
@@ -190,19 +196,10 @@ function matrix({ agents, release }, all) {
     const query = encodeURIComponent('is:issue in:title "' + title(a) + '"')
       .replaceAll("(", "%28")
       .replaceAll(")", "%29");
-    lines.push(
-      "| [" +
-        a.name +
-        "](" +
-        a.docs +
-        ") | " +
-        status +
-        " | [Find issue](" +
-        repo +
-        "/issues?q=" +
-        query +
-        ") |",
-    );
+    const link = a.issue
+      ? "[#" + a.issue + "](" + repo + "/issues/" + a.issue + ")"
+      : "[Find issue](" + repo + "/issues?q=" + query + ")";
+    lines.push("| [" + a.name + "](" + a.docs + ") | " + status + " | " + link + " |");
   }
   return [...lines, end].join("\n");
 }
@@ -249,9 +246,14 @@ function verifyPR(base, event, ctx, all, table, readme) {
   );
   if (event) {
     const body = parse(read(event)).pull_request?.body;
+    const issue = ctx.agents.find((a) => a.id === r.agent).issue;
+    const refs =
+      typeof body === "string" ? [...body.matchAll(/^Refs #([1-9][0-9]*)[ \t]*\r?$/gim)] : [];
     check(
-      typeof body === "string" && /^Refs #[1-9][0-9]*\s*$/im.test(body),
-      "Link the testing issue on its own line using Refs followed by a space and the issue number, e.g. Refs #123.",
+      refs.length === 1 && (!issue || refs[0][1] === String(issue)),
+      "Link the testing issue on its own line using " +
+        (issue ? "Refs #" + issue : "Refs #NUMBER") +
+        ".",
     );
     check(
       /^\s*- \[[xX]\] I ran the fictional test and reviewed the result for private data\.\s*$/m.test(
