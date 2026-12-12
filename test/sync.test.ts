@@ -116,6 +116,10 @@ test("conflicting direct edits remain recoverable and are never overwritten", as
   const sync = await s.onReconnect();
   assert.equal(sync.status, "conflict");
   assert.equal(sync.pending, 1);
+  const report = await s.readiness();
+  assert.equal(report.sync, "conflict");
+  assert.equal(report.pending, 1);
+  assert.equal(report.conflict, undefined);
   assert.equal(f.calls.append, 0);
   assert.equal(
     (await s.recall({ id: "D2" }, { offline: true })).records[0].text,
@@ -225,8 +229,15 @@ test("standalone skill CLI queues and verifies a connector handoff across proces
     tables: f.data,
     complete: true,
   };
+  assert.equal(run("readiness", {}).cache, "empty");
   assert.equal(run("observe", snapshot).pending, 0);
   assert.equal(run("stage", { tab: "Decisions", cells: change("D30", "D2") }).pending, 1);
+  const info = run("readiness", {});
+  assert.equal(info.cache, "available");
+  assert.equal(info.sync, "pending");
+  assert.equal(info.pending, 1);
+  assert.equal(info.next, undefined);
+  assert.equal(info.offline, null);
   const next = run("observe", snapshot).next;
   assert.equal(next.cells[0], "D30");
   f.data.Decisions.push(next.cells);

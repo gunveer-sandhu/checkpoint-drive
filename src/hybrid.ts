@@ -102,6 +102,36 @@ function usable(cells: string[] | undefined, key: string) {
   }
 }
 
+// Use exactly the same visibility, link and embedding checks as a real search.
+// Only summarize a complete active snapshot. Never return records or identifiers.
+export function inspectRetrieval(tables: Tables) {
+  const history = inspect(readTables(tables));
+  const tabs = Object.keys(HYBRID_HEADERS);
+  const count = tabs.filter((name) => Object.hasOwn(tables, name)).length;
+  if (!count) return { layout: "standard", graphLinks: 0, vectors: null };
+  if (count !== tabs.length) return { layout: "incomplete", graphLinks: null, vectors: null };
+  try {
+    const rows = current(history);
+    const graph = graphContext(tables, [...history.records.values()], graphRecords(rows), "");
+    cache(tables, "Search Index");
+    const vectors = cache(tables, "Embeddings");
+    let valid = 0;
+    for (const row of rows) if (usable(vectors.get(row.id), document(row).key)) valid++;
+    return {
+      layout: "hybrid",
+      graphLinks: graph.graphLinks,
+      vectors: { eligible: rows.length, current: valid },
+    };
+  } catch {
+    // Core validation above is intentionally outside this fallback.
+    return { layout: "invalid", graphLinks: null, vectors: null };
+  }
+}
+
+function graphRecords(rows: Row[]) {
+  return new Set(rows.filter((r) => !["unverified", "proposed"].includes(r.status)).map((r) => r.id));
+}
+
 /** A pure, incremental plan. Only a designated writer may persist its result. */
 export function planHybridIndex(tables: Tables) {
   const h = inspect(readTables(tables));
@@ -150,10 +180,9 @@ export function hybridBriefing(h: History, tables: Tables, options: Query) {
   const lexical = new Map<string, number>();
   const semantic = new Map<string, number>();
   const loneWords = new Set<string>();
-  const graphIds = new Set<string>();
+  const graphIds = graphRecords(rows);
   for (const r of rows) {
     const { id, key, text } = document(r);
-    if (!["unverified", "proposed"].includes(r.status)) graphIds.add(id);
     const entry = keywords.get(id);
     const tokens = new Set(entry?.[1] === key && entry[2] ? entry[2].split(" ") : words(text));
     const matched = terms.filter((t) => tokens.has(t));
@@ -200,6 +229,7 @@ export function hybridBriefing(h: History, tables: Tables, options: Query) {
     ...page,
     retrieval: {
       mode: semantic.size ? "hybrid" : "graph+keywords",
+      graphLinks: graph.graphLinks,
       compared: semantic.size,
       unindexed: query ? rows.length - semantic.size : undefined,
       evidence,

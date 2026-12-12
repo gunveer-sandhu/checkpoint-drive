@@ -35,21 +35,24 @@ function validate(state) {
     throw new Error("Expected a Drive version, literal tables and queued memory rows.");
 }
 
-function privateDatabase(path) {
-  // Closing an unrelated descriptor for the same inode can drop POSIX locks.
-  try {
-    closeSync(openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600));
-  } catch (e) {
-    if (e.code !== "EEXIST") throw e;
+function privateDatabase(path, readOnly = false) {
+  if (!readOnly) {
+    // Closing an unrelated descriptor for the same inode can drop POSIX locks.
+    try {
+      closeSync(openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600));
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    }
   }
-  const info = lstatSync(path);
+  const info = lstatSync(path, { throwIfNoEntry: !readOnly });
+  if (!info) return;
   if (
     !info.isFile() ||
     info.nlink !== 1 ||
     (process.getuid && (info.uid !== process.getuid() || info.mode & 0o077))
   )
     throw new Error("Use a private local cache file.");
-  return new DatabaseSync(path);
+  return new DatabaseSync(path, { readOnly });
 }
 
 /** A process crash releases SQLite's filesystem lock, with no stale timeout or PID reuse. */
@@ -65,25 +68,80 @@ function lease(root, key) {
   }
 }
 
-export function openCache({ directory, account, fileId, maxBytes = 128 * 1024 * 1024 }) {
+function location({ directory, account, fileId, maxBytes = 128 * 1024 * 1024 }, readOnly) {
   if (![directory, account, fileId].every(text) || !Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new Error(
       "Provide a private directory, account, Drive file ID and positive byte budget.",
     );
   const root = resolve(directory);
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const info = lstatSync(root);
+  if (!readOnly) mkdirSync(root, { recursive: true, mode: 0o700 });
+  const info = lstatSync(root, { throwIfNoEntry: !readOnly });
+  if (!info) return;
   if (
     !info.isDirectory() ||
     (process.getuid && (info.uid !== process.getuid() || info.mode & 0o077))
   )
     throw new Error("Use a dedicated private cache directory (owner only).");
-  const key = digest("project", account, fileId);
+  return {
+    root,
+    key: digest("project", account, fileId),
+    path: join(root, digest("account", account) + ".sqlite"),
+    maxBytes,
+  };
+}
+
+function metadata(db, key) {
+  const row = db.prepare("SELECT version,pending FROM entries WHERE id=?").get(key);
+  if (row) return { ...row };
+  if (db.prepare("SELECT 1 FROM uncached_receipts WHERE id=?").get(key))
+    return { version: null, pending: 0, cacheUnavailable: true };
+}
+
+function snapshot(db, key, current) {
+  const row = db.prepare("SELECT body FROM snapshots WHERE id=?").get(key);
+  if (!row) throw new Error("Incomplete local snapshot. Preserve pending edits before recovery.");
+  let decoded;
+  try {
+    decoded = JSON.parse(inflateSync(row.body).toString("utf8"));
+  } catch {
+    throw new Error("Unreadable project cache. Preserve pending edits before recovery.");
+  }
+  const [identity, state] = decoded;
+  validate(state);
+  if (
+    identity !== key ||
+    state.version !== current.version ||
+    state.pending.length !== current.pending
+  )
+    throw new Error("Mismatched project cache. Preserve pending edits before recovery.");
+  return state;
+}
+
+// A single read transaction sees consistent metadata and contents without
+// creating a lease, initializing storage or moving the project up the LRU.
+export function peekCache(options) {
+  const target = location(options, true);
+  if (!target) return;
+  const db = privateDatabase(target.path, true);
+  if (!db) return;
+  try {
+    db.exec("BEGIN");
+    const current = metadata(db, target.key);
+    if (!current) return;
+    if (current.cacheUnavailable) return { cacheUnavailable: true };
+    return snapshot(db, target.key, current);
+  } finally {
+    db.close();
+  }
+}
+
+export function openCache(options) {
+  const { root, key, path, maxBytes } = location(options, false);
   const lock = lease(root, key);
   if (!lock) throw new Error("This project cache is busy. Retry after the active agent closes it.");
   let db;
   try {
-    db = privateDatabase(join(root, digest("account", account) + ".sqlite"));
+    db = privateDatabase(path);
     db.exec(`
       PRAGMA busy_timeout=3000;
       PRAGMA auto_vacuum=FULL;
@@ -102,31 +160,11 @@ export function openCache({ directory, account, fileId, maxBytes = 128 * 1024 * 
     throw e;
   }
   const next = "(SELECT COALESCE(MAX(touched),0)+1 FROM entries)";
-  function status() {
-    const row = db.prepare("SELECT version,pending FROM entries WHERE id=?").get(key);
-    if (row) return { ...row };
-    if (db.prepare("SELECT 1 FROM uncached_receipts WHERE id=?").get(key))
-      return { version: null, pending: 0, cacheUnavailable: true };
-  }
+  const status = () => metadata(db, key);
   function read() {
     const current = status();
     if (!current || current.cacheUnavailable) return;
-    const row = db.prepare("SELECT body FROM snapshots WHERE id=?").get(key);
-    if (!row) throw new Error("Incomplete local snapshot. Preserve pending edits before recovery.");
-    let decoded;
-    try {
-      decoded = JSON.parse(inflateSync(row.body).toString("utf8"));
-    } catch {
-      throw new Error("Unreadable project cache. Preserve pending edits before recovery.");
-    }
-    const [identity, state] = decoded;
-    validate(state);
-    if (
-      identity !== key ||
-      state.version !== current.version ||
-      state.pending.length !== current.pending
-    )
-      throw new Error("Mismatched project cache. Preserve pending edits before recovery.");
+    const state = snapshot(db, key, current);
     db.prepare("UPDATE entries SET touched=" + next + " WHERE id=?").run(key);
     return state;
   }
