@@ -14,6 +14,7 @@ const host = fileURLToPath(new URL("../scripts/interop-host.mjs", import.meta.ur
 const date = new Date().toISOString().slice(0, 10);
 const agent = {
   id: "fixture-client",
+  issue: 42,
   name: "Fixture Client",
   docs: "https://example.org/setup",
   note: "Use only the fixture.",
@@ -107,6 +108,24 @@ test("the local pull request gate accepts the exact result and table, checks the
   f.cli("refresh");
   f.commit();
   assert.throws(() => f.gate(first), /Do not delete/);
+});
+
+test("the roster links the correct issue and rejects mismatched or ambiguous PR references", (t) => {
+  const f = fixture(t);
+  assert.ok(
+    f.readme().includes("[#42](https://github.com/gunveer-sandhu/checkpoint-drive/issues/42)"),
+  );
+  f.write(path, json(sample));
+  f.cli("refresh");
+  f.commit();
+  for (const ref of ["Refs #43", "Refs #42\nRefs #43", "Refs #420"]) {
+    const body = event.pull_request.body.replace("Refs #42", ref);
+    assert.throws(() => f.gate(f.base, { pull_request: { body } }), /Refs #42/);
+  }
+  const body = event.pull_request.body.replaceAll("\n", "\r\n");
+  assert.match(f.gate(f.base, { pull_request: { body } }), /1 reports/);
+  f.write("compatibility/agents.json", json([agent, { ...agent, id: "other-fixture" }]));
+  assert.throws(() => f.cli("check"), /duplicate agent entry/);
 });
 
 test("contributors cannot add arbitrary text, a fabricated status or a second report", (t) => {
