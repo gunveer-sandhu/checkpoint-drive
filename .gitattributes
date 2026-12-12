@@ -1,0 +1,3 @@
+/README.md text eol=lf
+/compatibility/**/*.json text eol=lf
+/compatibility/agents.json text eol=lf

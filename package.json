@@ -24,6 +24,10 @@
     "check": "tsc -p tsconfig.check.json && node scripts/build-skill.mjs --check",
     "test": "npm run build && node scripts/build-skill.mjs --check && node --import tsx --test test/*.test.ts",
     "prepack": "npm run build",
+    "compat:submit": "node scripts/compatibility.mjs submit",
+    "compat:refresh": "node scripts/compatibility.mjs refresh",
+    "compat:check": "node scripts/compatibility.mjs check",
+    "compat:issues": "node scripts/compatibility.mjs drafts",
     "build:skill": "node scripts/build-skill.mjs"
   },
   "dependencies": {

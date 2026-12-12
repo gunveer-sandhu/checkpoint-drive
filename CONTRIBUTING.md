@@ -2,6 +2,12 @@
 
 A useful first contribution is a read-only adapter for a host that already connects to Google Drive. For example, if you use Claude, first check whether your particular host can run a subprocess and expose Drive search and raw Sheets grid data to it. A document preview alone cannot verify a decision record. Document any missing capabilities before claiming support.
 
+## Contribute a client test
+
+Pick one client from the [testing table](README.md#community-agent-tests). Run the [four-chat exercise](docs/community-testing.md). A test contribution is one new result file and its generated table update. Include the linked issue, what you observed and the privacy declaration in your pull request. A comment alone cannot change the table.
+
+Keep fixes and reusable regression tests in a separate pull request. Show how to reproduce the failure with fictional inputs, add a test and check that the fix passes. Maintainers [review every report](docs/maintainer-review.md), including failures. Never post credentials, private links, full transcripts or the fixture itself.
+
 ## Work on the Codex skill
 
 Install only the folder `skills/checkpoint-drive` to exercise the native Google Drive path. The instructions and local references must be sufficient without a checkout, package installation or secondary sign-in. Check that a fresh session resumes a fictional project by name and distinguishes a current decision from its predecessor and a proposal. Never use production records in a test.

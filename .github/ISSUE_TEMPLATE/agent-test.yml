@@ -1,0 +1,40 @@
+name: Request an agent test
+description: Propose a missing agent or version for the fictional handoff test.
+title: "Test [client name] with Checkpoint Drive"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search for an open test request for this client first. A test contribution goes in a pull request with a generated result and README table change. Only use fictional examples.
+  - type: input
+    id: client
+    attributes:
+      label: Client name and version
+      placeholder: "Example Agent 1.2.3"
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Public link to the official local MCP setup guide
+      description: Use the public vendor documentation. Never include private links, tokens or user information.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Test operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Privacy
+      options:
+        - label: This request contains no private data, raw logs or credentials.
+          required: true

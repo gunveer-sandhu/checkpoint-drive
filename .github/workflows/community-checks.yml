@@ -1,0 +1,49 @@
+name: Community checks
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Reports and offline tests
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.14.0'
+          package-manager-cache: false
+      - name: Enforce one report per contribution with the base branch validator
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          if git diff --quiet "$BASE_SHA" HEAD -- compatibility/reports; then
+            exit 0
+          fi
+          git show "$BASE_SHA:scripts/compatibility.mjs" > "$RUNNER_TEMP/check-reports.mjs"
+          node "$RUNNER_TEMP/check-reports.mjs" check --base "$BASE_SHA" --event "$GITHUB_EVENT_PATH"
+      - name: Validate reports and rebuild table in memory
+        run: node scripts/compatibility.mjs check
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check types, generated skill and offline tests
+        run: |
+          npm run check
+          npm test

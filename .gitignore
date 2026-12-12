@@ -7,3 +7,6 @@ dist/
 .DS_Store
 credentials.json
 client*.json
+
+# Disposable MCP exercises must never be committed.
+synthetic-sheet.json
