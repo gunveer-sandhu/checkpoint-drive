@@ -67,14 +67,25 @@ export const schemas = {
       .optional()
       .describe("Optional folder ID already accessible to this app."),
   }),
-  resume_project: z.strictObject({
-    project,
-    scope: scope.optional(),
-    ...page,
-    task: line(500)
-      .optional()
-      .describe("Current task for relevance ranking. Never filters out accepted decisions."),
-  }),
+  resume_project: z
+    .strictObject({
+      project,
+      scope: scope.optional(),
+      ...page,
+      task: line(500)
+        .optional()
+        .describe("Current task for relevance ranking. Never filters out accepted decisions."),
+      hybrid: z
+        .boolean()
+        .optional()
+        .describe(
+          "Use only with a task on a project with the four hybrid tabs. Rank by graph, keywords and configured local vectors.",
+        ),
+    })
+    .refine((args) => !args.hybrid || !!args.task, {
+      path: ["task"],
+      message: "A task is required for hybrid retrieval.",
+    }),
   recall: z.strictObject({
     project,
     ...page,

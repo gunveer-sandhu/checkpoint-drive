@@ -72,6 +72,12 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
   }
   // Ordered matrices for the optional in-process resume adapter. Unlike a
   // whole tab, a link column commonly has hundreds of intervening blank rows.
+  const hybridRanges = new Set([
+    "'Entities'!A1:D",
+    "'Relationships'!A1:C",
+    "'Search Index'!A1:C",
+    "'Embeddings'!A1:D",
+  ]);
   async function readRanges(id, ranges) {
     const tabs = await properties(id);
     guard(new Set(tabs.map((t) => t.id)).size === tabs.length, "Duplicate tab ID.");
@@ -106,10 +112,11 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
       guard(!batch.size, "Missing grid data.");
     }
     for (const [index, range] of ranges.entries()) {
-      const match =
-        /^'(Decisions|Facts|Constraints|Tasks|Lessons|Sessions|Sources)'!(A|G)(\d+):(D|G|J)(\d*)$/.exec(
-          range,
-        );
+      const match = hybridRanges.has(range)
+        ? /^'(.+)'!(A)(1):(C|D)$/.exec(range)
+        : /^'(Decisions|Facts|Constraints|Tasks|Lessons|Sessions|Sources)'!(A|G)(\d+):(D|G|J)(\d*)$/.exec(
+            range,
+          );
       guard(match, "Unexpected memory range.");
       const [, title, from, row, to, end] = match;
       const tab = tabs.find((t) => t.title === title);

@@ -10,3 +10,8 @@ client*.json
 
 # Disposable MCP exercises must never be committed.
 synthetic-sheet.json
+
+# Private local project snapshots and transient Python artifacts
+*.sqlite
+*.sqlite-*
+__pycache__/

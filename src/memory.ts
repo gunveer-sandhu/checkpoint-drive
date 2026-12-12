@@ -2,11 +2,50 @@ import { planCheckpoint } from "./checkpoint.js";
 import { randomUUID } from "node:crypto";
 import { inspect, normalize, sameContent } from "./history.js";
 import { briefing, search } from "./brief.js";
-import { FullReadRequired, selectiveResume } from "./selection.js";
-import { type Project, type Row, type Store } from "./store.js";
+import { encodeQuery } from "../skills/checkpoint-drive/scripts/encoder.mjs";
+import { HYBRID_HEADERS, hybridBriefing } from "./hybrid.js";
+import { FullReadRequired, planResume, resumeIndexRanges, selectiveResume } from "./selection.js";
+import { TABS, type Project, type Row, type Store } from "./store.js";
+import { readTables } from "./tables.js";
 import { schemas, readTools, type Tool, type Args } from "./tools.js";
 
 const projectKey = (s: string) => normalize(s).replace(/^project /u, "");
+
+const hybridTabs = Object.keys(HYBRID_HEADERS);
+const hybridRanges = hybridTabs.map((title) => {
+  const end = String.fromCharCode(64 + HYBRID_HEADERS[title].length);
+  return `'${title}'!A1:${end}`;
+});
+
+async function hybridSnapshot(
+  read: (ranges: readonly string[]) => Promise<string[][][]>,
+  args: Args<"resume_project">,
+) {
+  const tablesFor = (titles: string[], values: string[][][]) => {
+    if (values.length !== titles.length) throw new Error("Incomplete hybrid snapshot.");
+    return Object.fromEntries(titles.map((title, i) => [title, values[i]]));
+  };
+  try {
+    const plan = planResume(await read(resumeIndexRanges), args);
+    const values = await read([...plan.ranges, ...hybridRanges, ...resumeIndexRanges]);
+    const end = plan.ranges.length;
+    const recheck = end + hybridRanges.length;
+    return {
+      history: plan.resolveHistory(values.slice(0, end), values.slice(recheck)),
+      tables: tablesFor(hybridTabs, values.slice(end, recheck)),
+    };
+  } catch (error) {
+    // As with standard resume, an index race or duplicate ID needs a full snapshot.
+    // Never downgrade on missing tabs, schema errors or a failed connector read.
+    if (!(error instanceof FullReadRequired)) throw error;
+    const base = Object.values(TABS);
+    const tables = tablesFor(
+      [...base, ...hybridTabs],
+      await read([...base.map((title) => `'${title}'!A1:J`), ...hybridRanges]),
+    );
+    return { history: inspect(readTables(tables)), tables };
+  }
+}
 
 function resolve(projects: Project[], input: string) {
   const name = normalize(input);
@@ -99,6 +138,24 @@ export class Memory {
     }
 
     const project = resolve(projects, args.project);
+    if (tool === "resume_project" && args.hybrid) {
+      if (!args.task) throw new Error("A task is required for hybrid retrieval.");
+      if (!this.store.readRanges) {
+        const base = briefing(inspect(await this.store.read(project)), args);
+        const reason = "Hybrid retrieval unavailable on this host. Used standard project memory.";
+        return { project, ...base, warning: [base.warning, reason].filter(Boolean).join(" ") };
+      }
+      const { history, tables } = await hybridSnapshot(
+        this.store.readRanges.bind(this.store, project),
+        args,
+      );
+      const queryVector =
+        tables.Embeddings.length > 1 ? await encodeQuery(args.task) : undefined;
+      return {
+        project,
+        ...hybridBriefing(history, tables, { ...args, task: args.task, queryVector }),
+      };
+    }
     if (tool === "resume_project" && this.store.readRanges) {
       const read = this.store.readRanges.bind(this.store, project);
       try {
