@@ -4,7 +4,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Memory } from "./memory.js";
 import { descriptions, readTools, schemas, type Tool } from "./tools.js";
 
-export const version = "0.5.0";
+export const version = "0.6.0";
 export async function serve(
   memory: Memory,
   readOnly: boolean,
