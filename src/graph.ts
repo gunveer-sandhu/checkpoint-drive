@@ -102,11 +102,15 @@ export function graphContext(
     links.set(from, list);
   }
   const rows = graphRows(tables, "Relationships", RELATION_HEADER);
+  let graphLinks = 0;
   for (const [i, [from, type, to]] of rows.entries()) {
     if (!known.has(from) || !known.has(to) || from === to || !RELATIONSHIPS.some((t) => t === type))
       throw new Error(`Invalid endpoint or relationship at Relationships row ${i + 2}.`);
     // A known but stale or out-of-scope node must never form a bridge between live records.
     if (!allowed.has(from) || !allowed.has(to)) continue;
+    // Count only usable edges touching a current record. An isolated network
+    // of entities provides no evidence for the briefing.
+    if (currentIds.has(from) || currentIds.has(to)) graphLinks++;
     link(from, to, ` -[${type}]-> ${to}`);
     link(to, from, ` <-[${type}]- ${from}`);
   }
@@ -137,5 +141,5 @@ export function graphContext(
   walk(roots, [1, 0.8, 0.6]);
   // A semantic match has its own score. Only contribute new evidence about its neighbors.
   if (seeds.length) walk(seeds, [0, 0.45, 0.3]);
-  return { scores, paths };
+  return { scores, paths, graphLinks };
 }

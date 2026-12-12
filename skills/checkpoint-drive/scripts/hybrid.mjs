@@ -17,9 +17,11 @@ async function main({ sheets, tables, task, scope, offset, limit }) {
   const snapshot = { ...tables, ...trimGridPadding(tables) };
   if (op === "index") {
     const plan = planHybridIndex(snapshot);
-    if (plan.pending.length && !process.env.CHECKPOINT_MODEL_DIR)
-      throw new Error("Set CHECKPOINT_MODEL_DIR to enable offline indexing.");
     const vectors = await encodeLocal(plan.pending.map((d) => d.text));
+    if (plan.pending.length && !vectors)
+      throw new Error(
+        "Offline indexing requires a working local model. Check the installation or set CHECKPOINT_MODEL_DIR.",
+      );
     const after = plan.finish(vectors ?? []);
     return { encoded: plan.pending.length, ...indexRequests(sheets, snapshot, after) };
   }

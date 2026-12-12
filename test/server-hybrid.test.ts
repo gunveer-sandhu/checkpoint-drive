@@ -104,6 +104,7 @@ test("connected hybrid resume reads only current scoped bodies and ranks by an a
   const store = new ConnectorStore((method, args) => relay({ method, args }), undefined, true);
   const result = await new Memory(store).run("resume_project", args);
   assert.ok("retrieval" in result && "apply" in result);
+  assert.equal(result.retrieval.graphLinks, 2);
   assert.equal(result.apply[0].id, "D1");
   assert.equal(result.total, 3);
   assert.deepEqual(

@@ -1,6 +1,6 @@
 ---
 name: checkpoint-drive
-description: "Resume a named project from Google Drive ('Let's continue Project Atlas'), recall decisions, list or create project memories, record changes, checkpoint ongoing work or migrate selected Google Docs into structured memory. Skip unrelated document searches and other storage choices."
+description: "Resume a named project from Google Drive ('Let's continue Project Atlas'), check memory readiness, recall decisions, list or create project memories, record changes, checkpoint ongoing work or migrate selected Google Docs into structured memory. Skip unrelated document searches and other storage choices."
 ---
 
 # Checkpoint Drive
@@ -12,6 +12,8 @@ Use the host's **existing Google Drive and Sheets connection**. In Codex, use th
 For a project linked to a private local cache, follow [agent-managed sync](references/sync.md) on session start, after every authorized memory change, on reconnect and before handoff. Stage local edits once. Keep them queued until the agent verifies their content in Drive. Report pending or conflicting edits and preserve both versions. Use a verified offline snapshot only when offline access is authorized. An account or access error must stop sync. Do not ask the user to perform routine synchronization. An unlinked project keeps the original online procedure.
 
 ## Resume or recall
+
+Check [project readiness](references/readiness.md) automatically once the project is verified. Reuse the current briefing or snapshot. For a status request, report cache, pending edits, graph links and vector coverage, then stop. Readiness never authorizes setup, indexing or uploads.
 
 1. Follow the [native Drive guide](references/host-drive.md) to find the unique Sheet named `PCK Memory — <project>` within the authorized scope. Search by name before asking for a link. Never create on a failed lookup.
 2. Reuse the verified ID. Inspect the structure and replacement links across all seven tabs. For a large or scoped resume, fetch only applicable current rows using the guide. Check the latest relevant handoff, active work, constraints and decisions. Never rely on a search excerpt.

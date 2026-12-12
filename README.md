@@ -68,6 +68,12 @@ An opt-in [hybrid memory](skills/checkpoint-drive/references/hybrid.md) uses fou
 
 Try the [synthetic retrieval checks](docs/hybrid-benchmark.md) before enabling the extension on a real project.
 
+## Check a project's setup
+
+> Check Atlas memory readiness. Is anything waiting to sync? Can this device use graph links and vector search? Don't change anything.
+
+The skill in this checkout checks the project's [readiness](skills/checkpoint-drive/references/readiness.md) as it resumes. It can find an [existing local model](skills/checkpoint-drive/references/hybrid.md#local-model-setup) automatically and check how many records have current vectors. A status request leaves the Sheet, search index and pending uploads alone. Limited hosts report the information they can verify.
+
 ## Optional agent-managed sync in this checkout
 
 [Link an individual Sheet to a private SQLite cache](skills/checkpoint-drive/references/sync.md) for two-way updates. The writer queues changes locally, checks Drive and verifies each uploaded record. A running host can react to reconnection. A closed agent catches up on the next writable session. A conflicting decision stays pending for review. The existing online workflow remains available without a local cache.

@@ -1,7 +1,8 @@
 // The host owns authentication, the account binding and the writer role.
 // The cache only stores Sheet data and unsent literal appends.
 import { createHash } from "node:crypto";
-import { openCache } from "./cache.mjs";
+import { openCache, peekCache } from "./cache.mjs";
+import { projectReadiness } from "./readiness.mjs";
 import { encodeQuery } from "./encoder.mjs";
 import {
   COLUMNS,
@@ -192,9 +193,31 @@ function nextWrite(state) {
   return { tab, cells };
 }
 
+// Diagnostics never start a sync, change the queue or open a writable database.
+async function readiness(config, offline) {
+  const state = peekCache(config);
+  if (!state || state.cacheUnavailable) {
+    return projectReadiness(null, {
+      cache: state ? "unavailable" : "empty",
+      status: state ? "synced" : "empty",
+      pending: state ? 0 : null,
+      offline,
+    });
+  }
+  const { tables, conflict } = view(state);
+  const pending = state.pending.length;
+  return projectReadiness(tables, {
+    cache: "available",
+    status: conflict ? "conflict" : pending ? "pending" : "cached",
+    pending,
+    offline,
+  });
+}
+
 // For hosts where an agent operates the connector one action at a time.
 // 'observe' must be supplied a complete, current snapshot from the pinned Sheet.
 export async function localStep(config, operation, data = {}) {
+  if (operation === "readiness") return readiness(config);
   const db = openCache(config);
   try {
     if (operation === "status") {
@@ -418,5 +441,6 @@ export function projectSync(config, remote) {
     recall: (args = {}, { offline = false, fresh = false } = {}) =>
       run("recall", args, offline, fresh),
     status: () => tail.then(() => localStep(config, "status")),
+    readiness: ({ offline } = {}) => tail.then(() => readiness(config, offline)),
   };
 }
