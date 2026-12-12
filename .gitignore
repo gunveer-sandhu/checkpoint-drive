@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tgz
+.env
+.env.*
+*.log
+.DS_Store
+credentials.json
+client*.json

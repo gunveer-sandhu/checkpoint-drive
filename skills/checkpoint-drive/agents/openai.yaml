@@ -1,0 +1,4 @@
+interface:
+  display_name: "Checkpoint Drive"
+  short_description: "Resume named projects from Google Drive memory"
+  default_prompt: "Use $checkpoint-drive to resume Project Atlas from its current decisions and last checkpoint."
