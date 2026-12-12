@@ -30,3 +30,11 @@ Check current rows for equivalent content, schema, scope and conflicts. Inspect 
 - **Checkpoint** with status `checkpoint` on Sessions. Include confirmed progress, the next action, relevant IDs and outstanding questions. Do not use a handoff to replace a decision.
 
 Use `batch_update_spreadsheet` with a single `appendCells` request on the selected tab. Supply nine cells as `userEnteredValue.stringValue` with text formatting and wrapping. Never update the old row or write a formula. After the append, read the target tab again. Compare all nine fields by ID, accounting for omitted trailing blanks. For a replacement, confirm the new row is the unique current successor. If a result is uncertain, search the target by the same ID before any retry. An identical record already present is a success. Stop on an ID collision or competing writes. Report only the confirmed result.
+
+## Automatic checkpoints
+
+At an authorized task boundary, compare the latest checkpoint in the exact same scope with the proposed handoff. Skip a duplicate even when the writer changed. Use `manual` for explicit saves only and `off` to disable automatic writes. A project policy can limit frequency. It cannot authorize access by itself. If the task is read-only, the target is ambiguous or another agent is the writer, do not append.
+
+Save any changed decision or work record first. Once verified, append one Sessions row covering the group of changes, with their IDs, exact next action and genuinely open questions. Use an actual next step such as “Review the draft” or “Await user direction” if the work is complete. If a decision write succeeds but the handoff fails, preserve the decision and retry only the missing handoff after reconciliation. Do not convert an uncertain outcome into a claim of success.
+
+The optional [helper](../scripts/resolve.mjs) exposes `planCheckpoint(previous, next, options)`. Use null for no previous handoff. Both handoffs contain `scope`, `text`, `next_action` and `open_questions` (empty string if none). Pass a host-determined `mode` (auto, manual or off), boolean `writer` and `canWrite`, and `event` (decision, milestone, blocked, handoff, interruption, read or unchanged). It returns an action of append or skip and a reason. The helper never performs a write.

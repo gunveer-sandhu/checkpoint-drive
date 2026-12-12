@@ -163,6 +163,12 @@ function search(h, args) {
 function compact(row) {
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== ""));
 }
+function briefingSection(r) {
+  if (r.status === "proposed" || r.status === "unverified") return 2;
+  if (r.kind === "decision" || r.kind === "constraint") return 0;
+  if (r.kind === "task") return 1;
+  return 3;
+}
 function briefing(h, args) {
   const scoped = h.ordered.filter((r) => h.visible.has(r.id) && inScope(r, args.scope));
   const checkpoints = scoped.filter((r) => r.kind === "session");
@@ -180,7 +186,7 @@ function briefing(h, args) {
   const candidates = scoped.flatMap((r) => {
     if (r.kind === "session" || h.disputed.has(r.id) || ["done", "cancelled"].includes(r.status))
       return [];
-    const section = ["proposed", "unverified"].includes(r.status) ? 2 : ["decision", "constraint"].includes(r.kind) ? 0 : r.kind === "task" ? 1 : 3;
+    const section = briefingSection(r);
     const haystack = searchable(r);
     const score = [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
     return [{ section, score, row: compact(r) }];
@@ -217,9 +223,287 @@ function readTables(tables) {
   }
   return rows;
 }
+function trimGridPadding(tables) {
+  const trimmed = {};
+  for (const title of Object.values(TABS)) {
+    if (!Array.isArray(tables[title])) throw new Error("Missing memory tab " + title);
+    const rows = tables[title].map((cells) => {
+      if (!Array.isArray(cells)) throw new Error("Invalid cell row in " + title);
+      let end = cells.length;
+      while (end && cells[end - 1] === "") end--;
+      return cells.slice(0, end);
+    });
+    while (rows.length && rows.at(-1).length === 0) rows.pop();
+    trimmed[title] = rows;
+  }
+  readTables(trimmed);
+  return trimmed;
+}
+
+// src/selection.ts
+var tabs = Object.entries(TABS);
+var resumeIndexRanges = Object.freeze(
+  tabs.flatMap(([, t]) => [`'${t}'!A1:J1`, `'${t}'!A2:D`, `'${t}'!G2:G`])
+);
+var FullReadRequired = class extends Error {
+};
+function indexRows(values) {
+  if (values.length !== resumeIndexRanges.length)
+    throw new Error("Incomplete memory index. Read all seven tabs.");
+  const ids = /* @__PURE__ */ new Set();
+  return tabs.flatMap(([kind, title], i) => {
+    const [header, rows, links] = values.slice(i * 3, i * 3 + 3);
+    if (header.length !== 1 || header[0].length !== COLUMNS.length || COLUMNS.some((key, j) => key !== header[0][j]))
+      throw new Error(`Missing or altered ${title} tab or header.`);
+    if (links.length > rows.length) throw new Error(`Orphaned replacement link in ${title}.`);
+    return rows.map((cells, j) => {
+      const link = links[j] ?? [];
+      if (cells.length !== 4 || link.length > 1 || link.length && typeof link[0] !== "string")
+        throw new Error(`Invalid memory index in ${title} at row ${j + 2}.`);
+      const [id, created_at, scope, status] = cells;
+      if (ids.has(id))
+        throw new FullReadRequired("Duplicate record ID. Compare the complete rows.");
+      ids.add(id);
+      const row = {
+        kind,
+        id,
+        created_at,
+        scope,
+        status,
+        supersedes: link[0] ?? "",
+        text: "?",
+        source: "?",
+        next_action: kind === "session" ? "?" : "",
+        open_questions: ""
+      };
+      return { row, number: j + 2 };
+    });
+  });
+}
+function planResume(indexValues, options = {}) {
+  const snapshot = JSON.stringify(indexValues);
+  const args = { project: "", ...options };
+  const indexed = indexRows(indexValues);
+  const history = inspect(indexed.map(({ row }) => row));
+  const scope = args.scope && normalize(args.scope);
+  const eligible = (r) => history.visible.has(r.id) && !history.disputed.has(r.id) && (!scope || normalize(r.scope) === "project" || normalize(r.scope) === scope);
+  const sessions = history.ordered.filter((r) => r.kind === "session" && eligible(r));
+  const handoff = scope && sessions.find((r) => normalize(r.scope) === scope) || sessions[0];
+  const candidates = indexed.filter(
+    ({ row }) => eligible(row) && row.kind !== "session" && !["done", "cancelled"].includes(row.status)
+  );
+  const counts = [0, 0, 0, 0];
+  for (const { row } of candidates) counts[briefingSection(row)]++;
+  const pageEnd = (args.offset ?? 0) + (args.limit ?? 20);
+  let lastSection = 0;
+  let available = counts[0];
+  while (lastSection < counts.length - 1 && available < pageEnd) available += counts[++lastSection];
+  const blocks = [];
+  for (const { row, number } of indexed) {
+    if (!eligible(row) || ["done", "cancelled"].includes(row.status)) continue;
+    if (row.kind === "session" ? row !== handoff : briefingSection(row) > lastSection) continue;
+    const last = blocks.at(-1);
+    if (last?.kind === row.kind && last.start + last.rows.length === number) last.rows.push(row);
+    else blocks.push({ kind: row.kind, start: number, rows: [row] });
+  }
+  const ranges = blocks.map(
+    ({ kind, start, rows }) => `'${TABS[kind]}'!A${start}:J${start + rows.length - 1}`
+  );
+  function resolve(rowValues, freshIndexValues) {
+    if (JSON.stringify(freshIndexValues) !== snapshot)
+      throw new FullReadRequired("Memory index changed during resume. Read a fresh snapshot.");
+    if (rowValues.length !== blocks.length) throw new Error("Incomplete selected ranges.");
+    const loaded = /* @__PURE__ */ new Map();
+    for (const [i, block] of blocks.entries()) {
+      const data = rowValues[i];
+      if (data.length !== block.rows.length) throw new Error("Incomplete selected rows.");
+      for (const [j, expected] of block.rows.entries()) {
+        const cells = data[j];
+        if (cells.length > COLUMNS.length || cells.some((v) => typeof v !== "string"))
+          throw new Error("Invalid selected row. Expected nine literal text fields.");
+        const row = { kind: block.kind };
+        COLUMNS.forEach((key, k) => {
+          row[key] = cells[k] ?? "";
+        });
+        for (const key of ["id", "created_at", "scope", "status", "supersedes"])
+          if (expected[key] !== row[key])
+            throw new FullReadRequired(
+              "Selected row changed during resume. Read a fresh snapshot."
+            );
+        loaded.set(row.id, row);
+      }
+    }
+    const checked = inspect(indexed.map(({ row }) => loaded.get(row.id) ?? row));
+    const page = briefing(
+      { ...checked, ordered: checked.ordered.filter((r) => loaded.has(r.id)) },
+      args
+    );
+    if (page.total < candidates.length) {
+      page.next_offset ??= page.total;
+      page.total = candidates.length;
+    }
+    return page;
+  }
+  return { ranges, resolve };
+}
+
+// src/migration.ts
+var fields = /* @__PURE__ */ new Set([
+  "doc_id",
+  "locator",
+  "key",
+  "kind",
+  "status",
+  "text",
+  "scope",
+  "supersedes",
+  "next_action",
+  "open_questions"
+]);
+var forValidation = (row) => ({ ...row, created_at: "1970-01-01T00:00:00Z" });
+function parse(candidate) {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate))
+    throw new Error("Expected a migration candidate.");
+  for (const [field, value] of Object.entries(candidate)) {
+    if (!fields.has(field) || typeof value !== "string" || value !== value.trim() || /[\x00-\x08\x0b-\x1f\x7f]/.test(value))
+      throw new Error(`Invalid candidate field: ${field}.`);
+  }
+  const { key, doc_id, locator } = candidate;
+  if (typeof key !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key))
+    throw new Error("Use a stable lowercase project key, 1\u201364 characters.");
+  if (typeof doc_id !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(doc_id) || !locator || typeof locator !== "string" || /\p{Cc}/u.test(locator))
+    throw new Error(`Invalid Google Doc ID or locator for ${key}.`);
+  const row = {
+    id: `doc.${key}.1`,
+    kind: candidate.kind,
+    scope: candidate.scope ?? "project",
+    status: candidate.status,
+    text: candidate.text,
+    source: `https://docs.google.com/document/d/${doc_id}/edit \u2014 ${locator}`,
+    supersedes: candidate.supersedes ?? "",
+    next_action: candidate.next_action ?? "",
+    open_questions: candidate.open_questions ?? ""
+  };
+  if (row.status === "retired" || /\p{Cc}/u.test(row.scope) || row.supersedes && !recordIdPattern.test(row.supersedes))
+    throw new Error(`Invalid status, scope or replacement ID for ${key}.`);
+  inspect([forValidation({ ...row, supersedes: "" })]);
+  return row;
+}
+function claim(row) {
+  return JSON.stringify([row.kind, normalize(row.scope), row.text]);
+}
+function equivalent(a, b) {
+  return a.status === b.status && a.next_action === b.next_action && a.open_questions === b.open_questions;
+}
+function planMigration(tabs3, candidates) {
+  if (!Array.isArray(candidates)) throw new Error("Expected an array of migration candidates.");
+  const existing = tabs3 === null ? [] : readTables(tabs3);
+  const history = inspect(existing);
+  const conflicts = history.conflicts.map(
+    (group) => `Resolve conflicting destination records: ${group.map((r) => r.id).join(", ")}.`
+  );
+  const skipped = [];
+  const append = [];
+  const keys = /* @__PURE__ */ new Map();
+  const claims = /* @__PURE__ */ new Map();
+  const rememberClaim = (row) => {
+    const id = claim(row);
+    if (!claims.has(id)) claims.set(id, []);
+    claims.get(id).push(row);
+  };
+  let handoff = false;
+  for (const row of history.ordered) {
+    rememberClaim(row);
+    if (row.kind === "session") handoff = true;
+    const key = /^doc\.([a-z0-9_-]+)\.[1-9][0-9]*$/.exec(row.id)?.[1];
+    if (!key) continue;
+    if (!keys.has(key)) keys.set(key, /* @__PURE__ */ new Set());
+    keys.get(key).add(row.id);
+  }
+  const batch = /* @__PURE__ */ new Map();
+  const replaced = /* @__PURE__ */ new Set();
+  for (const candidate of candidates) {
+    const row = parse(candidate);
+    const { key } = candidate;
+    const prior = batch.get(key);
+    if (prior && (claim(prior) !== claim(row) || !equivalent(prior, row) || prior.supersedes !== row.supersedes)) {
+      conflicts.push(`${key}: conflicting candidates for one topic.`);
+      continue;
+    }
+    batch.set(key, row);
+    const matches = claims.get(claim(row)) ?? [];
+    const duplicate = matches.find(
+      (r) => equivalent(r, row) && (!row.supersedes || r.supersedes === row.supersedes || r.id === row.supersedes)
+    );
+    if (duplicate) {
+      const historical = history.records.has(duplicate.id) && !history.visible.has(duplicate.id);
+      skipped.push({ key, id: duplicate.id, reason: historical ? "historical" : "duplicate" });
+      continue;
+    }
+    if (matches.some(
+      (r) => r.id !== row.supersedes && (history.visible.has(r.id) || !history.records.has(r.id))
+    )) {
+      conflicts.push(`${key}: review the existing claim and its status before importing.`);
+      continue;
+    }
+    if (row.kind === "session" && (handoff || row.supersedes)) {
+      conflicts.push(
+        `${key}: preserve the existing handoff. Save a separate, current checkpoint if needed.`
+      );
+      continue;
+    }
+    const previous = keys.get(key);
+    const target = history.records.get(row.supersedes);
+    if (row.supersedes && (!target || !history.visible.has(target.id) || history.disputed.has(target.id) || replaced.has(target.id) || target.kind !== row.kind || target.scope !== row.scope)) {
+      conflicts.push(
+        `${key}: ${row.supersedes} must be a unique current target in the same kind and scope.`
+      );
+      continue;
+    }
+    if (previous) {
+      let ancestor = target;
+      while (ancestor && !previous.has(ancestor.id))
+        ancestor = history.records.get(ancestor.supersedes);
+      if (!ancestor) {
+        conflicts.push(
+          `${key}: changed or reused key. Review its current successor before replacing.`
+        );
+        continue;
+      }
+      let version = 1;
+      while (previous.has(`doc.${key}.${version}`)) version++;
+      row.id = `doc.${key}.${version}`;
+    }
+    if (target) replaced.add(target.id);
+    if (row.kind === "session") handoff = true;
+    rememberClaim(row);
+    append.push(row);
+  }
+  inspect([...existing, ...append.map(forValidation)]);
+  append.sort((a, b) => Number(a.kind === "session") - Number(b.kind === "session"));
+  return { append: conflicts.length ? [] : append, skipped, conflicts };
+}
+
+// src/checkpoint.ts
+var boundaries = ["decision", "milestone", "blocked", "handoff", "interruption"];
+function planCheckpoint(previous, next, options) {
+  if (options.mode !== "auto" || options.canWrite !== true || options.writer !== true)
+    return { action: "skip", reason: "not-enabled" };
+  if (!boundaries.some((event) => event === options.event))
+    return { action: "skip", reason: "no-boundary" };
+  const fields2 = { scope: 100, text: 2e3, next_action: 600, open_questions: 800 };
+  for (const [key, max] of Object.entries(fields2)) {
+    const value = next[key];
+    if (typeof value !== "string" || value.length > max || value !== value.trim() || !value && key !== "open_questions" || /[\x00-\x08\x0b-\x1f\x7f]/.test(value))
+      throw new Error("Invalid checkpoint field: " + key);
+  }
+  if (previous && normalize(previous.scope) === normalize(next.scope) && previous.text === next.text && previous.next_action === next.next_action && previous.open_questions === next.open_questions)
+    return { action: "skip", reason: "unchanged" };
+  return { action: "append", reason: options.event };
+}
 
 // src/layout.ts
-var tabs = Object.entries(TABS);
+var tabs2 = Object.entries(TABS);
 var widths = {
   id: 175,
   created_at: 215,
@@ -233,7 +517,7 @@ var widths = {
 };
 function initializeTabs(firstId) {
   const requests = [];
-  for (const [i, [, title]] of tabs.entries()) {
+  for (const [i, [, title]] of tabs2.entries()) {
     const sheetId = i === 0 ? firstId : i === firstId ? 0 : i;
     const properties = {
       sheetId,
@@ -289,14 +573,19 @@ function initializeTabs(firstId) {
 }
 
 // src/skill.ts
-function resolveMemory(tabs2, options = {}) {
-  return briefing(inspect(readTables(tabs2)), { project: "", ...options });
+function resolveMemory(tabs3, options = {}) {
+  return briefing(inspect(readTables(tabs3)), { project: "", ...options });
 }
-function recallMemory(tabs2, options = {}) {
-  return search(inspect(readTables(tabs2)), { project: "", ...options });
+function recallMemory(tabs3, options = {}) {
+  return search(inspect(readTables(tabs3)), { project: "", ...options });
 }
 export {
   initializeTabs,
+  planCheckpoint,
+  planMigration,
+  planResume,
   recallMemory,
-  resolveMemory
+  resolveMemory,
+  resumeIndexRanges,
+  trimGridPadding
 };

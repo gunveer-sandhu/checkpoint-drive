@@ -52,6 +52,14 @@ function compact(row: Row) {
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== ""));
 }
 
+// The section depends solely on fields in the compact structural index.
+export function briefingSection(r: Row) {
+  if (r.status === "proposed" || r.status === "unverified") return 2;
+  if (r.kind === "decision" || r.kind === "constraint") return 0;
+  if (r.kind === "task") return 1;
+  return 3;
+}
+
 export function briefing(h: History, args: Args<"resume_project">) {
   const scoped = h.ordered.filter((r) => h.visible.has(r.id) && inScope(r, args.scope));
   const checkpoints = scoped.filter((r) => r.kind === "session");
@@ -71,13 +79,7 @@ export function briefing(h: History, args: Args<"resume_project">) {
   const candidates = scoped.flatMap((r) => {
     if (r.kind === "session" || h.disputed.has(r.id) || ["done", "cancelled"].includes(r.status))
       return [];
-    const section = ["proposed", "unverified"].includes(r.status)
-      ? 2
-      : ["decision", "constraint"].includes(r.kind)
-        ? 0
-        : r.kind === "task"
-          ? 1
-          : 3;
+    const section = briefingSection(r);
     const haystack = searchable(r);
     const score = [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
     return [{ section, score, row: compact(r) }];

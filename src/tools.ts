@@ -1,3 +1,4 @@
+import { boundaries } from "./checkpoint.js";
 import { z } from "zod";
 import { TABS, recordIdPattern, type Kind } from "./store.js";
 
@@ -20,8 +21,12 @@ const paragraph = (max: number) =>
     );
 export const rowId = z.string().regex(recordIdPattern);
 const project = line(240).describe("Project name or id:<spreadsheet ID> from list_projects.");
-const scope = line(100).describe("Exact work area, e.g. billing. Use project for project-wide records.");
-const request_id = rowId.optional().describe("Unique new record ID. Reuse only for an identical retry.");
+const scope = line(100).describe(
+  "Exact work area, e.g. billing. Use project for project-wide records.",
+);
+const request_id = rowId
+  .optional()
+  .describe("Unique new record ID. Reuse only for an identical retry.");
 const page = {
   offset: z.number().int().min(0).max(10000000).optional(),
   limit: z.number().int().min(1).max(50).optional(),
@@ -94,6 +99,12 @@ export const schemas = {
     project,
     request_id,
     scope: scope.optional(),
+    automatic: z
+      .enum(boundaries)
+      .optional()
+      .describe(
+        "For authorized automatic handoffs only. Reuse the last same-scope handoff when unchanged.",
+      ),
     summary: paragraph(2000),
     next_action: paragraph(600),
     open_questions: paragraph(800).optional(),
@@ -103,7 +114,8 @@ export const schemas = {
 export type Tool = keyof typeof schemas;
 export type Args<T extends Tool> = z.infer<(typeof schemas)[T]>;
 export const descriptions: Record<Tool, string> = {
-  list_projects: "List project names, spreadsheet IDs and links for managed Checkpoint Drive memories.",
+  list_projects:
+    "List project names, spreadsheet IDs and links for managed Checkpoint Drive memories.",
   create_project:
     "Create a new Google Sheet for an explicitly requested project. Never create on a failed resume.",
   resume_project:
@@ -116,6 +128,6 @@ export const descriptions: Record<Tool, string> = {
     "Replace a current record by ID while keeping history. Use retired to withdraw one. Cite evidence for the change. " +
     validStatus,
   checkpoint:
-    "Save a concise handoff, including the next action and unresolved questions. Does not change decisions.",
+    "Save a concise handoff after authorized work. Include next action and unresolved questions. Set automatic at a meaningful boundary to skip an unchanged handoff. Keep decisions separate.",
 };
 export const readTools = new Set<Tool>(["list_projects", "resume_project", "recall"]);

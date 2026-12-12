@@ -33,7 +33,16 @@ A non-session replacement may also have status `retired`. Every tab uses the sam
 id | created_at | scope | status | text | source | supersedes | next_action | open_questions
 ```
 
-Use bounded `get_spreadsheet_cells` ranges with the verified tabs, for example `'Decisions'!A1:J100`. Include `userEnteredValue` and preserve blank positions, including trailing empty cells. Read in blocks within each tab's row count. Efficiently check for later records with bounded ID-column reads. A blank row before another record, formula, invalid header, duplicate conflicting ID, missing tab or truncated read means the result may be incomplete. Report the specific problem before relying on affected records or writing. Never send raw records to a third-party service.
+Use bounded `get_spreadsheet_cells` ranges with the verified tabs, for example `'Decisions'!A1:J100`. Include `userEnteredValue` and preserve blank positions, including trailing empty cells. Read in blocks within each tab's row count. If a connector includes preformatted blank rows, trim only empty trailing cells and rows after assembling the ranges. Use the optional resolver's `trimGridPadding(tabs)` on a complete seven-tab snapshot for this step. Keep internal blanks and reject unexpected populated cells past column I. Efficiently check for later records with bounded ID-column reads. A blank row before another record, formula, invalid header, duplicate conflicting ID, missing tab or truncated read means the result may be incomplete. Report the specific problem before relying on affected records or writing. Never send raw records to a third-party service.
+
+## Read only the needed rows
+
+For small projects use a single complete bounded read. For a large history or named work area on resume, use these steps. For edits, migration, history queries, audits and any uncertainty about coverage, use a complete bounded read instead.
+
+1. Across all seven tabs read the header A1:J1 and compact columns A:D and G from row 2 in bounded blocks within each grid. Preserve row numbers through empty cells. Verify the headers, IDs, timestamps, scopes, statuses and replacement links. Stop on a missing block or broken chain. If IDs repeat inspect the full records.
+2. Resolve replacement chains before filtering by scope. Withhold competing active branches and report their IDs. Select current project-wide and requested scope rows, including every applicable decision and constraint. With no explicit scope include all work areas. Exclude obsolete, retired, done and cancelled records. Include the latest applicable session below. Do not drop a rule because its text misses a keyword.
+3. Fetch the selected A:J rows in adjacent blocks. Check that the ID and other index fields still match and recheck the compact columns to catch newly appended successors. On a change discard the plan and use a fresh snapshot. Defer reading linked documents until needed.
+4. For hosts with the optional helper, `resumeIndexRanges` specifies the order of the header, A:D and G matrices. Bound open ranges to the grid, merge row blocks in order and trim trailing empty cells and rows only. Call `planResume(indexMatrices, {scope, task})`, fetch its `ranges`, then call `plan.resolve(rowMatrices, freshIndexMatrices)` to check consistency and return the briefing. Preserve blank positions. This checks structural history and selected bodies. A full audit still needs all bodies.
 
 ## Build the briefing
 

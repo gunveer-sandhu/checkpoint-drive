@@ -1,6 +1,8 @@
+import { planCheckpoint } from "./checkpoint.js";
 import { randomUUID } from "node:crypto";
 import { inspect, normalize, sameContent } from "./history.js";
 import { briefing, search } from "./brief.js";
+import { FullReadRequired, selectiveResume } from "./selection.js";
 import { type Project, type Row, type Store } from "./store.js";
 import { schemas, readTools, type Tool, type Args } from "./tools.js";
 
@@ -97,6 +99,16 @@ export class Memory {
     }
 
     const project = resolve(projects, args.project);
+    if (tool === "resume_project" && this.store.readRanges) {
+      const read = this.store.readRanges.bind(this.store, project);
+      try {
+        return { project, ...(await selectiveResume(read, args)) };
+      } catch (error) {
+        // A stale index or duplicate ID needs one fresh, complete snapshot.
+        // Authentication, transport and schema errors must remain visible.
+        if (!(error instanceof FullReadRequired)) throw error;
+      }
+    }
     const before = inspect(await this.store.read(project));
     if (tool === "resume_project") return { project, ...briefing(before, args) };
     if (tool === "recall") return { project, ...search(before, args) };
@@ -106,7 +118,27 @@ export class Memory {
     if (existing) {
       if (!sameContent(record, existing))
         throw new Error("Request ID already used with different content.");
-      return { project, record: existing, replayed: true, conflict: before.disputed.has(existing.id) };
+      return {
+        project,
+        record: existing,
+        replayed: true,
+        conflict: before.disputed.has(existing.id),
+      };
+    }
+    if (tool === "checkpoint" && args.automatic) {
+      const prior = before.ordered.find(
+        (r) => r.kind === "session" && normalize(r.scope) === normalize(record.scope),
+      );
+      // This is an explicit checkpoint call on a writable host. The host
+      // checks permission and writer ownership before invoking a mutation.
+      const plan = planCheckpoint(prior ?? null, record, {
+        event: args.automatic,
+        mode: "auto",
+        writer: true,
+        canWrite: true,
+      });
+      if (prior && plan.action === "skip")
+        return { project, record: prior, replayed: true, conflict: false, skipped: plan.reason };
     }
     if (record.supersedes && !before.visible.has(record.supersedes))
       throw new Error("Target already replaced or retired. Recall current records first.");

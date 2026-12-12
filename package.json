@@ -1,6 +1,6 @@
 {
   "name": "checkpoint-drive",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Google Drive project memory for Project Checkpoint Kit, with an MCP server and CLI",
   "type": "module",
   "license": "MIT",

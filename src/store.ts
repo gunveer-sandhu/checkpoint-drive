@@ -41,5 +41,7 @@ export interface Store {
   listProjects(): Promise<Project[]>;
   createProject(name: string, folderId?: string): Promise<Project>;
   read(project: Project): Promise<Row[]>;
+  /** Optional, ordered A1 batch reads for resuming only. Other tools load complete records. */
+  readRanges?(project: Project, ranges: readonly string[]): Promise<string[][][]>;
   append(project: Project, row: Row): Promise<void>;
 }

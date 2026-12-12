@@ -83,9 +83,13 @@ export class GoogleStore implements Store {
     const tokens = new Set<string>();
     for (;;) {
       const page = await this.request(`${DRIVE}?${params}`, pageSchema);
-      if (page.incompleteSearch) throw new Error("Google Drive returned an incomplete project list.");
+      if (page.incompleteSearch)
+        throw new Error("Google Drive returned an incomplete project list.");
       for (const { id, name } of page.files) {
-        projects.set(id, projectFor(id, name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name));
+        projects.set(
+          id,
+          projectFor(id, name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name),
+        );
       }
       if (!page.nextPageToken) return [...projects.values()];
       if (tokens.has(page.nextPageToken)) throw new Error("Drive repeated a page token.");
@@ -138,7 +142,8 @@ export class GoogleStore implements Store {
         initializeTabs(sheets[0].properties.sheetId),
       );
       // Only register a readable, initialized, empty project for discovery.
-      if ((await this.read(project)).length) throw new Error("Unexpected rows in the new spreadsheet.");
+      if ((await this.read(project)).length)
+        throw new Error("Unexpected rows in the new spreadsheet.");
       await this.request(
         `${DRIVE}/${id}?supportsAllDrives=true&fields=id,properties`,
         z.object({
@@ -155,6 +160,48 @@ export class GoogleStore implements Store {
         `${(error as Error).message} Creation unconfirmed. Inspect ${where} before retrying.`,
       );
     }
+  }
+
+  async readRanges(project: Project, ranges: readonly string[]): Promise<string[][][]> {
+    const results: string[][][] = [];
+    for (let start = 0; start < ranges.length; start += 32) {
+      const batch = ranges.slice(start, start + 32);
+      const params = new URLSearchParams({
+        majorDimension: "ROWS",
+        valueRenderOption: "UNFORMATTED_VALUE",
+      });
+      for (const range of batch) params.append("ranges", range);
+      const { valueRanges } = await this.request(
+        `${sheetUrl(project)}/values:batchGet?${params}`,
+        z.object({
+          spreadsheetId: z.literal(project.id),
+          valueRanges: z
+            .array(
+              valueRange.extend({
+                values: z.array(z.array(z.string())).default([]),
+              }),
+            )
+            .length(batch.length),
+        }),
+      );
+      for (const [i, { range, values }] of valueRanges.entries()) {
+        // Google expands open-ended ranges to the grid height and can
+        // remove quotes around simple titles. Never match by tab alone.
+        const expected = batch[i].replaceAll("'", "");
+        const actual = range.replaceAll("'", "");
+        if (
+          actual !== expected &&
+          !(
+            /[A-Z]$/.test(expected) &&
+            actual.startsWith(expected) &&
+            /^\d+$/.test(actual.slice(expected.length))
+          )
+        )
+          throw new Error("Missing or misaligned memory range.");
+        results.push(values);
+      }
+    }
+    return results;
   }
 
   async read(project: Project): Promise<Row[]> {

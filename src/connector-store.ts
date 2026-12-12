@@ -15,6 +15,10 @@ const snapshot = z.strictObject({
   complete: z.literal(true),
 });
 const receipt = z.object({ ok: z.literal(true) });
+const ranged = z.strictObject({
+  values: z.array(z.array(z.array(z.string()))),
+  complete: z.literal(true),
+});
 
 function projectFor({ id, name }: z.infer<typeof file>): Project {
   return {
@@ -31,16 +35,28 @@ function projectFor({ id, name }: z.infer<typeof file>): Project {
 export class ConnectorStore implements Store {
   private projects = new Map<string, string>();
   private tabIds = new Map<string, Map<string, number>>();
+  readonly readRanges?: Store["readRanges"];
 
   constructor(
     private readonly call: (method: string, args: Record<string, unknown>) => Promise<unknown>,
     private readonly folderId?: string,
+    supportsRanges = false,
   ) {
     if (folderId !== undefined) driveId.parse(folderId);
+    // Legacy hosts use the original full read protocol unchanged.
+    if (supportsRanges) {
+      this.readRanges = async (project, ranges) => {
+        this.checkProject(project);
+        this.tabIds.delete(project.id);
+        const { values } = await this.invoke("ranges", { id: project.id, ranges }, ranged);
+        if (values.length !== ranges.length) throw new Error("Incomplete connector ranges.");
+        return values;
+      };
+    }
   }
 
   private async invoke<R>(
-    method: "search" | "create" | "metadata" | "read" | "batch",
+    method: "search" | "create" | "metadata" | "read" | "ranges" | "batch",
     args: Record<string, unknown>,
     schema: z.ZodType<R>,
   ): Promise<R> {
@@ -101,7 +117,8 @@ export class ConnectorStore implements Store {
       const { sheets } = await this.invoke("metadata", { id }, blank);
       await this.invoke("batch", { id, ...initializeTabs(sheets[0].id) }, receipt);
       this.projects.set(id, name);
-      if ((await this.read(project)).length) throw new Error("Unexpected rows in the new spreadsheet.");
+      if ((await this.read(project)).length)
+        throw new Error("Unexpected rows in the new spreadsheet.");
       return project;
     } catch (error) {
       this.projects.delete(id);
@@ -138,7 +155,11 @@ export class ConnectorStore implements Store {
         wrapStrategy: "WRAP",
       },
     }));
-    const appendCells = { sheetId, rows: [{ values }], fields: "userEnteredValue,userEnteredFormat" };
+    const appendCells = {
+      sheetId,
+      rows: [{ values }],
+      fields: "userEnteredValue,userEnteredFormat",
+    };
     await this.invoke("batch", { id, requests: [{ appendCells }] }, receipt);
   }
 }

@@ -10,7 +10,10 @@ import { COLUMNS, TABS, type Row } from "../src/store.js";
 
 type Tabs = Record<string, string[][]>;
 const sections = ["apply", "open_tasks", "pending", "context"] as const;
-type Brief = Pick<ReturnType<typeof briefing>, (typeof sections)[number] | "checkpoint" | "conflicts">;
+type Brief = Pick<
+  ReturnType<typeof briefing>,
+  (typeof sections)[number] | "checkpoint" | "conflicts"
+>;
 type Resolve = (tabs: Tabs, options?: { scope?: string }) => Brief;
 let resolveMemory: Resolve;
 let root: string;
@@ -120,7 +123,9 @@ test("isolated skill selects the current decision and latest applicable handoff"
 
 test("competing replacement branches remain withheld until one is retired", () => {
   const branch = row("D4", "decision", "accepted", "Publish on Friday.", { supersedes: old.id });
-  const edit = row("D5", "decision", "accepted", "Publish each Monday.", { supersedes: current.id });
+  const edit = row("D5", "decision", "accepted", "Publish each Monday.", {
+    supersedes: current.id,
+  });
   const rows = [old, current, branch, edit];
   const conflict = parity(rows);
   assert.deepEqual(conflict.apply, []);
@@ -196,4 +201,35 @@ test("history search and setup are present in a skill-only installation", async 
     )
     .filter(Boolean);
   assert.deepEqual(titles, Object.values(TABS));
+});
+
+test("the installed migration planner accepts preformatted trailing rows but rejects interior gaps", async () => {
+  const { trimGridPadding, planMigration, planCheckpoint, planResume, resumeIndexRanges } =
+    await import(pathToFileURL(join(root, "checkpoint-drive", "scripts", "resolve.mjs")).href);
+  assert.equal(typeof planCheckpoint, "function");
+  assert.equal(typeof planResume, "function");
+  assert.equal(resumeIndexRanges.length, 21);
+  const data = tabs([old]);
+  const before = resolveMemory(data);
+  for (const values of Object.values(data)) {
+    for (const row of values) row.push("");
+    while (values.length < 50) values.push(Array(10).fill(""));
+  }
+  const original = structuredClone(data);
+  assert.deepEqual(resolveMemory(trimGridPadding(data)), before);
+  const candidate = {
+    kind: "fact",
+    key: "trial",
+    text: "A simulated trial.",
+    status: "confirmed",
+    doc_id: "example",
+    locator: "Results, paragraph 2",
+  };
+  assert.equal(planMigration(trimGridPadding(data), [candidate]).append.length, 1);
+  assert.deepEqual(data, original);
+  data.Decisions.splice(1, 0, []);
+  assert.throws(() => planMigration(trimGridPadding(data), [candidate]), /Invalid memory row/);
+  data.Decisions.splice(1, 1);
+  data.Facts.at(-1)![9] = "stray";
+  assert.throws(() => planMigration(trimGridPadding(data), [candidate]), /Invalid memory row/);
 });

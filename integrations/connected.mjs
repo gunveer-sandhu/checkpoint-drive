@@ -10,7 +10,7 @@ import { createDriveRelay } from "./drive-relay.mjs";
  */
 export function connectedDrive(actions, { folderId, readOnly = true } = {}) {
   const relay = createDriveRelay(agentDrive(actions), { folderId, readOnly });
-  const store = new ConnectorStore((method, args) => relay({ method, args }), folderId);
+  const store = new ConnectorStore((method, args) => relay({ method, args }), folderId, true);
   const memory = new Memory(store);
   return {
     async run(tool, args = {}) {

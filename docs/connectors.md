@@ -7,7 +7,9 @@
 | Task | Required connected actions |
 | --- | --- |
 | Discover projects | Search Drive across all matching result pages |
-| Resume and recall | Read spreadsheet metadata and complete cell ranges |
+| Resume and recall | Read spreadsheet metadata and bounded cell ranges, including replacement links |
+| Preview a migration | Read the selected Docs, source locations and complete destination history |
+| Apply an approved migration | Recheck the source and destination, append the approved Sheet rows and confirm each by ID |
 | Save a decision, replacement or checkpoint | Update Sheets in a batch and read back the written record |
 | Create a memory on request | Create a Google spreadsheet, initialize the seven tabs and verify them |
 
@@ -17,7 +19,7 @@ A preview-only connector cannot establish a complete briefing. If an operation i
 
 ## Discovery across modes
 
-- **Skill, Node adapter and bridge** use the exact spreadsheet name prefix `PCK Memory — ` within the authorized scope. They do not bulk-import Docs. For a folder restriction in bridge mode, supply `--folder ID` and the same folder to the relay. This covers direct children only.
+- **Skill, Node adapter and bridge** use the exact spreadsheet name prefix `PCK Memory — ` within the authorized scope. Migration uses only the Docs explicitly selected for that purpose. For a folder restriction in bridge mode, supply `--folder ID` and the same folder to the relay. This covers direct children only.
 - **Standalone CLI and MCP server** use [desktop authorization](google-setup.md) and discover accessible Sheets marked with the Drive property `pckMemory=1`. Standalone creation sets the property. Native and bridge creation use the name prefix alone.
 
 A prefixed standalone Sheet can be found by the skill if Codex has access. A skill-created Sheet may be absent from standalone results. Check the original file first. Never create a new memory to resolve a failed lookup. For ambiguous matches, identify the correct spreadsheet by ID before proceeding.
@@ -95,7 +97,7 @@ Create one [relay](../integrations/drive-relay.mjs) per command. Supply async fu
 | `search(query, pageToken)` | Return one Drive page with `files`, `nextPageToken` and `incompleteSearch`. Include each file's `id`, `name`, `mimeType`, `url` and `parents`. The relay follows page tokens. |
 | `create(name, mimeType, folderId)` | Create a blank spreadsheet in the requested location. Return `{id,name,url}`. Map the Drive web link to `url` for both file bindings. |
 | `metadata(id)` | Return `spreadsheetId` and `sheets[].properties` with `sheetId`, `title` and `gridProperties.rowCount`. |
-| `cells(id, ranges)` | Fetch A1 ranges as Sheets grid data. Return `spreadsheetId`, sheet IDs and titles, and each sheet's `data[].startRow` and `rowData[].values[]`. Preserve `userEnteredValue`, `dataValidation` and `chipRuns`. |
+| `cells(id, ranges)` | Fetch A1 ranges as Sheets grid data. Return `spreadsheetId`, sheet IDs and titles, and each sheet's `data[].startRow`, `data[].startColumn` and `rowData[].values[]`. Preserve `userEnteredValue`, `dataValidation` and `chipRuns`. |
 | `batch(id, requests)` | Submit the supplied Sheets batch update. Resolve only after confirmed success. |
 
 Host pseudocode for the command above, with `lines` reading stdout and `sendLine` writing stdin.
@@ -125,6 +127,6 @@ for await (const line of lines) {
 
 ### Bridge limits and recovery
 
-Keep rows contiguous on all seven tabs, with plain text in A–I. The relay reads A–J in bounded 500-row blocks through the end of each tab. It rejects gaps inside populated data. Each read transfers the full project, even for a paginated briefing. The operation timeout is 30 minutes.
+Keep rows contiguous on all seven tabs, with plain text in A–I. The relay reads A–J in bounded 500-row blocks through the end of each tab. It rejects gaps inside populated data. The CLI bridge reads a full project even for paginated outputs. The in-process adapter can use [selective resume](format.md#selective-resume). The operation timeout is 30 minutes.
 
 Use one writer. For an uncertain append, run `recall` with the project ID, record ID and `include_history:true` before retrying. Reuse the same `request_id` and content for an identical retry. If creation or initialization fails, inspect the destination for a partial Sheet first. A matching name alone does not establish that initialization succeeded.

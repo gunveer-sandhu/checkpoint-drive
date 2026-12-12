@@ -16,7 +16,7 @@ printf '%s' '{"project":"Project Atlas"}' | checkpoint-drive --demo resume_proje
 | `recall` | `project` | `id`, `scope`, `kind`, `query`, `include_history`, `offset`, `limit` |
 | `remember` | `project`, `kind`, `text`, `status`, `source` | `scope`, `request_id`, `next_action` for tasks |
 | `supersede` | `project`, `id`, `text`, `status`, `source` | `request_id`, `next_action` for tasks |
-| `checkpoint` | `project`, `summary`, `next_action` | `scope`, `source`, `open_questions`, `request_id` |
+| `checkpoint` | `project`, `summary`, `next_action` | `scope`, `source`, `open_questions`, `request_id`, `automatic` |
 
 ### Find and resume
 
@@ -41,6 +41,20 @@ With no scope filter, all project areas are eligible. A filter includes its exac
 Recall requires every whitespace-separated query term to appear somewhere in the record, ignoring case. It includes the newest session per scope by default. Use `include_history:true` for earlier sessions, retired records and replaced decisions. Inspect `current`, `conflict`, `replaced_by` and the record's status together. A current proposal is still a proposal.
 
 Both reads default to 20 items per page, with a maximum of 50. The tool can stop earlier, near 12,000 characters of record data, without splitting an item. If `next_offset` is a number, repeat the same request using that number as `offset`. Stop at null. Each page rereads the Sheet, so restart from offset zero if records change during pagination.
+
+### Selective resume
+
+For a resume, the Google API adapter and the in-process connected adapter read headers and columns A–D and G across all tabs. The index exposes identity, time, scope, status and replacement links. The resolver checks lineage before selecting row bodies. It skips superseded, retired, disputed and closed records and unrelated work areas. It includes the latest applicable handoff and can defer whole lower-priority sections that cannot fit on this page. The page count still covers the entire result. Follow the cursor when more context is needed.
+
+A second index check catches new successors. An index change or duplicate ID requires a fresh full read. Missing data or invalid links stop the briefing. The check does not make concurrent writes atomic. Text in omitted rows is not audited. Use a complete snapshot for an audit. The [skill reference](../skills/checkpoint-drive/references/host-drive.md#read-only-the-needed-rows) includes the procedure for native connector hosts.
+
+The synthetic 1,000-revision test uses long bodies and fetches only one current decision body. Its serialized response size, including both metadata reads, is under one fifth of the complete fixture. This measurement covers one synthetic input. Short or mostly active projects can cost more with a second index pass. Keyword ranking still needs all eligible bodies in a section under consideration.
+
+### Automatic checkpoints
+
+The writer calls `checkpoint` at a meaningful boundary. With `automatic` set to `decision`, `milestone`, `blocked`, `handoff` or `interruption`, an unchanged summary, next action and remaining questions in the same scope return the existing record with `skipped: "unchanged"`. The attempted new request ID is unused in that case. Omit `automatic` for an explicit manual checkpoint. Resolve uncertain writes by ID before retrying.
+
+Only the host knows the user's authorization, timing preference and writer assignment. Its job is to skip reads and manual-only work, check the outcome and initiate appropriate saves. The server has no background access to a conversation.
 
 ### Write and replace
 
@@ -102,5 +116,5 @@ id | created_at | scope | status | text | source | supersedes | next_action | op
 
 - **Uncertain write.** The CLI exits with an error and MCP returns a tool error. Check the returned record ID with `recall` and `include_history:true` before retrying. If creation failed, check Drive for a partial file first. A Sheet without the registration property will not appear in discovery.
 - **Concurrent writers.** A server serializes its own mutations. Separate processes have no shared lock. Pause writes and reconcile competing replacements against evidence. Withdraw an incorrect branch by ID with `supersede` and status `retired`, then resume again. A changed fact can require a fresh decision.
-- **Size.** Each operation discovers registered files and reads the selected project's entire memory for an existing project. Appends also read back. Pagination bounds the agent response, not the Google transfer. Keep bulky evidence in linked documents and avoid storing raw conversations.
+- **Size.** Full recall, writes, legacy bridge hosts and migration use complete snapshots. Appends also read back. Resume can use the selective path above. Keep bulky evidence in linked documents and avoid storing raw conversations.
 - **Trust.** Record status comes from the writer. The tool does not independently verify source content. Choose a trusted writer and keep the read-only server available for other clients.

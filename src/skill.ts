@@ -2,6 +2,10 @@ import { inspect } from "./history.js";
 import { briefing, search } from "./brief.js";
 import { readTables } from "./tables.js";
 import type { Args } from "./tools.js";
+export { resumeIndexRanges, planResume } from "./selection.js";
+export { planMigration } from "./migration.js";
+export { trimGridPadding } from "./tables.js";
+export { planCheckpoint } from "./checkpoint.js";
 export { initializeTabs } from "./layout.js";
 
 // The skill is also distributed on its own. Keep this entry point pure so any

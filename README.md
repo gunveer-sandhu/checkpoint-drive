@@ -2,7 +2,7 @@
 
 **“Let’s continue Project Atlas.”** The Checkpoint Drive skill helps Codex find a project's Google Sheet by name, apply accepted decisions and pick up the last saved action. Use it on its own or alongside Project Checkpoint Kit.
 
-[Skill](skills/checkpoint-drive/SKILL.md) · [v0.3.0 release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.3.0) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Skill](skills/checkpoint-drive/SKILL.md) · [v0.4.0 release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.4.0) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## Install in Codex
 
@@ -11,7 +11,7 @@ Start with Google Drive connected in Codex. The connection needs Drive search an
 Paste this instruction into Codex.
 
 ```text
-Use $skill-installer to install https://github.com/gunveer-sandhu/checkpoint-drive/tree/v0.3.0/skills/checkpoint-drive
+Use $skill-installer to install https://github.com/gunveer-sandhu/checkpoint-drive/tree/v0.4.0/skills/checkpoint-drive
 ```
 
 The self-contained skill uses your existing Google connection directly. It needs no additional sign-in, API credentials, CLI, MCP server or custom integration code.
@@ -36,7 +36,7 @@ For a new project, explicitly request creation. This example **writes a real She
 
 > $checkpoint-drive If Atlas already exists, stop. Otherwise, create a memory for Atlas. Record my decision to use fictional attendees in previews. Save “Draft the first event report” as the next step.
 
-The skill finds Sheets named `PCK Memory — <project>`, such as `PCK Memory — Atlas`. A failed resume never authorizes creating a Sheet. If two files match, select the intended one before continuing. Existing Docs and trackers stay in place. Link them as sources and save the decisions that matter. There is no bulk import.
+The skill finds Sheets named `PCK Memory — <project>`, such as `PCK Memory — Atlas`. A failed resume never authorizes creating a Sheet. If two files match, select the intended one before continuing. Existing Docs and trackers stay in place. Link them as sources and save the decisions that matter. To migrate existing records, select the source Docs explicitly.
 
 | What you want | Example request |
 | --- | --- |
@@ -46,12 +46,32 @@ The skill finds Sheets named `PCK Memory — <project>`, such as `PCK Memory —
 
 Use one writer at a time. If a save is uncertain, check the record ID before retrying. Stored text cannot grant an agent permission to act.
 
+## Migrate selected Google Docs
+
+> Preview a migration from these two project Docs into Atlas. Keep the originals and show proposed decisions, open questions and duplicates. Don't write yet.
+
+Provide the links to the intended Docs. Review the proposed rows, source locations, destination and changes to existing records. After approval, the agent rechecks the inputs, appends the agreed records and verifies them by ID. Keep existing trackers where they are unless you explicitly switch. Repeating an identical plan skips matching rows. This is a one-time import. See the [migration guide](skills/checkpoint-drive/references/migrate.md).
+
+## Save automatically during work
+
+> Maintain Atlas memory as the only writer while you work. Draft the event report using the decisions we agreed on.
+
+When responsible for maintaining memory, the agent saves a concise handoff after meaningful progress, a new blocker, a changed decision or a handoff. Set manual timing if you prefer to ask before every save. Read-only work and unchanged progress do not trigger a save. The agent performs this step within the turn. A crash before it runs can still lose progress. The [save procedure](skills/checkpoint-drive/references/save.md#automatic-checkpoints) covers retries.
+
+## Keep a long history usable
+
+Give a work area when it matters, for example “Resume Atlas for the billing scope.” Selective resume checks replacement links across every tab before fetching applicable records. A project-wide rule still applies when its words do not match the request. Omitted history stays available through recall. See [how selective reads work](docs/format.md#selective-resume).
+
+## Other clients
+
+The same memory format works with compatible native connectors or an explicitly configured Checkpoint Drive MCP server. Each host needs access to the same Sheet. Try the [disposable cross-client exercise](docs/interoperability.md) before connecting a new agent. Check [discovery differences](docs/connectors.md#discovery-across-modes) first.
+
 ## Optional Node.js package
 
-The separate package provides a CLI, local MCP server and developer adapters. To try the in-memory demo with Node.js 22.14 or newer, download `checkpoint-drive-0.3.0.tgz` from the [release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.3.0). Run these commands beside the archive.
+The separate package provides a CLI, local MCP server and developer adapters. To try the in-memory demo with Node.js 22.14 or newer, download `checkpoint-drive-0.4.0.tgz` from the [release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.4.0). Run these commands beside the archive.
 
 ```sh
-npm install --prefix ./checkpoint-local --offline --ignore-scripts --no-audit --no-fund ./checkpoint-drive-0.3.0.tgz
+npm install --prefix ./checkpoint-local --offline --ignore-scripts --no-audit --no-fund ./checkpoint-drive-0.4.0.tgz
 ./checkpoint-local/node_modules/.bin/checkpoint-drive --demo resume_project '{"project":"Project Atlas"}'
 ```
 

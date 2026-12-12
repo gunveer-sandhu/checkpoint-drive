@@ -27,3 +27,22 @@ export function readTables(tables: Record<string, string[][]>): Row[] {
   }
   return rows;
 }
+
+// Use only on a fully assembled, verified set of bounded ranges. The normal
+// readTables contract rejects blank rows on a supposedly compact snapshot.
+export function trimGridPadding(tables: Record<string, string[][]>) {
+  const trimmed: Record<string, string[][]> = {};
+  for (const title of Object.values(TABS)) {
+    if (!Array.isArray(tables[title])) throw new Error("Missing memory tab " + title);
+    const rows = tables[title].map((cells) => {
+      if (!Array.isArray(cells)) throw new Error("Invalid cell row in " + title);
+      let end = cells.length;
+      while (end && cells[end - 1] === "") end--;
+      return cells.slice(0, end);
+    });
+    while (rows.length && rows.at(-1)!.length === 0) rows.pop();
+    trimmed[title] = rows;
+  }
+  readTables(trimmed);
+  return trimmed;
+}

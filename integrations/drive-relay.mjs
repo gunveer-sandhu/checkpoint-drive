@@ -32,6 +32,20 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
     );
     return tabs;
   }
+  function literalValues(row) {
+    const values = (row.values ?? []).map((c) => {
+      const input = c.userEnteredValue;
+      guard(
+        !c.dataValidation &&
+          !c.chipRuns?.length &&
+          (!input || typeof input.stringValue === "string"),
+        "Expected literal plain text cells.",
+      );
+      return input?.stringValue ?? "";
+    });
+    while (values.length && values.at(-1) === "") values.pop();
+    return values;
+  }
   async function readChunk(id, tabs, start, size = 500) {
     const ranges = tabs.map(
       (t) =>
@@ -53,27 +67,83 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
         "Missing or misaligned grid data.",
       );
       const rows = item.data[0].rowData ?? [];
-      return rows.map((r) => {
-        const values = (r.values ?? []).map((c) => {
-          const input = c.userEnteredValue;
-          guard(
-            !c.dataValidation &&
-              !c.chipRuns?.length &&
-              (!input || typeof input.stringValue === "string"),
-            "Expected literal plain text cells.",
-          );
-          return input?.stringValue ?? "";
-        });
-        while (values.length && values.at(-1) === "") values.pop();
-        return values;
-      });
+      return rows.map(literalValues);
     });
+  }
+  // Ordered matrices for the optional in-process resume adapter. Unlike a
+  // whole tab, a link column commonly has hundreds of intervening blank rows.
+  async function readRanges(id, ranges) {
+    const tabs = await properties(id);
+    guard(new Set(tabs.map((t) => t.id)).size === tabs.length, "Duplicate tab ID.");
+    const result = ranges.map(() => []);
+    const batch = new Map();
+    async function flush() {
+      const data = await api.cells(
+        id,
+        [...batch.values()].map((b) => b.range),
+      );
+      guard(data.spreadsheetId === id && Array.isArray(data.sheets), "Incomplete cell response.");
+      for (const sheet of data.sheets) {
+        for (const grid of sheet.data ?? []) {
+          const key = [
+            sheet.properties.sheetId ?? 0,
+            grid.startRow ?? 0,
+            grid.startColumn ?? 0,
+          ].join();
+          const part = batch.get(key);
+          guard(part && part.title === sheet.properties.title, "Misaligned grid data.");
+          batch.delete(key);
+          const rows = (grid.rowData ?? []).map(literalValues);
+          guard(rows.length <= part.height, "Unexpected grid height.");
+          while (rows.length && !rows.at(-1).length) rows.pop();
+          if (rows.length) {
+            const out = result[part.index];
+            while (out.length < part.offset) out.push([]);
+            for (const [i, cells] of rows.entries()) out[part.offset + i] = cells;
+          }
+        }
+      }
+      guard(!batch.size, "Missing grid data.");
+    }
+    for (const [index, range] of ranges.entries()) {
+      const match =
+        /^'(Decisions|Facts|Constraints|Tasks|Lessons|Sessions|Sources)'!(A|G)(\d+):(D|G|J)(\d*)$/.exec(
+          range,
+        );
+      guard(match, "Unexpected memory range.");
+      const [, title, from, row, to, end] = match;
+      const tab = tabs.find((t) => t.title === title);
+      guard(tab, "Missing memory tab.");
+      const first = Number(row);
+      const last = end ? Number(end) : tab.height;
+      guard(first > 0 && last >= first && last <= tab.height, "Range outside grid.");
+      for (let start = first; start <= last; start += 500) {
+        const key = [tab.id, start - 1, from === "G" ? 6 : 0].join();
+        // Two ranges may overlap, e.g. a selected record at A2 followed
+        // by index revalidation at A2. Grid coordinates must be unique.
+        if (batch.size >= 12 || batch.has(key)) await flush();
+        const stop = Math.min(start + 499, last);
+        batch.set(key, {
+          range: `'${title}'!${from}${start}:${to}${stop}`,
+          index,
+          title,
+          offset: start - first,
+          height: stop - start + 1,
+        });
+      }
+    }
+    if (batch.size) await flush();
+    return result;
   }
   return async function dispatch({ method, args }) {
     const { id } = args;
     if (method === "search") {
       guard(args.folderId === folderId && args.prefix === prefix, "Scope mismatch.");
-      const q = ["trashed = false", "mimeType = '" + mimeType + "'", "name contains '" + prefix + "'"];
+      const q = [
+        "trashed = false",
+        "mimeType = '" + mimeType + "'",
+        "name contains '" + prefix + "'",
+      ];
       if (folderId) q.push("'" + folderId + "' in parents");
       const files = [],
         seen = new Set();
@@ -84,7 +154,9 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
         for (const f of result.files) {
           if (!f.name.startsWith(prefix)) continue;
           guard(
-            validId(f.id) && f.mimeType === mimeType && (!folderId || f.parents?.includes(folderId)),
+            validId(f.id) &&
+              f.mimeType === mimeType &&
+              (!folderId || f.parents?.includes(folderId)),
             "Unexpected project outside the configured scope.",
           );
           known.add(f.id);
@@ -111,6 +183,9 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
       return file;
     }
     guard(known.has(id), "Unknown project ID.");
+    if (method === "ranges") {
+      return { values: await readRanges(id, args.ranges), complete: true };
+    }
     if (method === "metadata") {
       guard(fresh.has(id), "Only newly created projects can be initialized.");
       const sheets = await properties(id);
@@ -139,7 +214,10 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
           return start + 500 < t.height;
         });
       }
-      return { sheets: sheets.map(({ id, title, values }) => ({ id, title, values })), complete: true };
+      return {
+        sheets: sheets.map(({ id, title, values }) => ({ id, title, values })),
+        complete: true,
+      };
     }
     if (method === "batch") {
       guard(!readOnly && ids.has(id), "Writing is disabled or metadata is missing.");
@@ -163,7 +241,9 @@ export function createDriveRelay(api, { folderId, readOnly = false } = {}) {
         fresh.delete(id);
       } else {
         guard(
-          req.length === 1 && req[0].appendCells && ids.get(id).includes(req[0].appendCells.sheetId),
+          req.length === 1 &&
+            req[0].appendCells &&
+            ids.get(id).includes(req[0].appendCells.sheetId),
           "Expected one append.",
         );
       }
