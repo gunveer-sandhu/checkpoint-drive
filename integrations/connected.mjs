@@ -19,3 +19,10 @@ export function connectedDrive(actions, { folderId, readOnly = true } = {}) {
     },
   };
 }
+
+// Explicitly linked sessions sync a known account + file ID. Keep the original
+// connectedDrive API, its read-only default and no-storage behavior untouched.
+export async function linkedDrive(actions, options) {
+  const { startAgentSync } = await import("../skills/checkpoint-drive/scripts/sync-agent.mjs");
+  return startAgentSync(actions, options);
+}

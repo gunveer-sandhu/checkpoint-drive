@@ -169,7 +169,7 @@ function briefingSection(r) {
   if (r.kind === "task") return 1;
   return 3;
 }
-function briefing(h, args) {
+function briefing(h, args, rank) {
   const scoped = h.ordered.filter((r) => h.visible.has(r.id) && inScope(r, args.scope));
   const checkpoints = scoped.filter((r) => r.kind === "session");
   const checkpoint = args.scope && checkpoints.find((r) => normalize(r.scope) === normalize(args.scope)) || checkpoints[0];
@@ -187,8 +187,8 @@ function briefing(h, args) {
     if (r.kind === "session" || h.disputed.has(r.id) || ["done", "cancelled"].includes(r.status))
       return [];
     const section = briefingSection(r);
-    const haystack = searchable(r);
-    const score = [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
+    const haystack = rank ? "" : searchable(r);
+    const score = rank?.get(r.id) ?? [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
     return [{ section, score, row: compact(r) }];
   });
   candidates.sort((a, b) => a.section - b.section || b.score - a.score);
@@ -297,7 +297,8 @@ function planResume(indexValues, options = {}) {
   const pageEnd = (args.offset ?? 0) + (args.limit ?? 20);
   let lastSection = 0;
   let available = counts[0];
-  while (lastSection < counts.length - 1 && available < pageEnd) available += counts[++lastSection];
+  while (lastSection < counts.length - 1 && (options.hybrid || available < pageEnd))
+    available += counts[++lastSection];
   const blocks = [];
   for (const { row, number } of indexed) {
     if (!eligible(row) || ["done", "cancelled"].includes(row.status)) continue;
@@ -309,7 +310,7 @@ function planResume(indexValues, options = {}) {
   const ranges = blocks.map(
     ({ kind, start, rows }) => `'${TABS[kind]}'!A${start}:J${start + rows.length - 1}`
   );
-  function resolve(rowValues, freshIndexValues) {
+  function resolveHistory(rowValues, freshIndexValues) {
     if (JSON.stringify(freshIndexValues) !== snapshot)
       throw new FullReadRequired("Memory index changed during resume. Read a fresh snapshot.");
     if (rowValues.length !== blocks.length) throw new Error("Incomplete selected ranges.");
@@ -334,17 +335,17 @@ function planResume(indexValues, options = {}) {
       }
     }
     const checked = inspect(indexed.map(({ row }) => loaded.get(row.id) ?? row));
-    const page = briefing(
-      { ...checked, ordered: checked.ordered.filter((r) => loaded.has(r.id)) },
-      args
-    );
+    return { ...checked, ordered: checked.ordered.filter((r) => loaded.has(r.id)) };
+  }
+  function resolve(rowValues, freshIndexValues) {
+    const page = briefing(resolveHistory(rowValues, freshIndexValues), args);
     if (page.total < candidates.length) {
       page.next_offset ??= page.total;
       page.total = candidates.length;
     }
     return page;
   }
-  return { ranges, resolve };
+  return { ranges, resolve, resolveHistory };
 }
 
 // src/migration.ts
@@ -572,6 +573,429 @@ function initializeTabs(firstId) {
   return { requests };
 }
 
+// src/graph.ts
+var ENTITY_HEADER = ["id", "name", "aliases", "scope"];
+var RELATION_HEADER = ["from", "relationship", "to"];
+var RELATIONSHIPS = [
+  "uses",
+  "depends_on",
+  "conflicts_with",
+  "governed_by",
+  "derived_from",
+  "affects",
+  "related_to"
+];
+function graphRows(tables, title, header) {
+  if (!Object.hasOwn(tables, title)) return [];
+  const data = tables[title];
+  if (!Array.isArray(data) || !data.length) throw new Error(`Missing ${title} header.`);
+  let end = data.length;
+  while (end > 1 && data[end - 1].every((v) => v === "")) end--;
+  for (let i = 0; i < end; i++) {
+    const cells = data[i];
+    if (!Array.isArray(cells) || cells.some((v, j) => typeof v !== "string" || j >= header.length && v !== ""))
+      throw new Error(`Invalid cells in ${title} at row ${i + 1}.`);
+  }
+  if (!header.every((col, i) => col === data[0][i])) throw new Error(`Invalid ${title} header.`);
+  return data.slice(1, end);
+}
+function mentions(text, name) {
+  const phrase = normalize(name);
+  const word = /[\p{L}\p{N}_]/u;
+  for (let i = text.indexOf(phrase); i >= 0; i = text.indexOf(phrase, i + 1)) {
+    if (!word.test(text[i - 1] ?? "") && !word.test(text[i + phrase.length] ?? "")) return true;
+  }
+  return false;
+}
+function graphContext(tables, allRows, currentIds, query, scope, seeds = []) {
+  const scores = /* @__PURE__ */ new Map();
+  const paths = /* @__PURE__ */ new Map();
+  const known = /* @__PURE__ */ new Set();
+  const allowed = /* @__PURE__ */ new Set();
+  const roots = /* @__PURE__ */ new Set();
+  const requested = scope && normalize(scope);
+  const inScope2 = (area) => !requested || normalize(area) === "project" || normalize(area) === requested;
+  for (const r of allRows) {
+    known.add(r.id);
+    if (currentIds.has(r.id) && inScope2(r.scope) && !["retired", "done", "cancelled"].includes(r.status))
+      allowed.add(r.id);
+  }
+  const text = normalize(query);
+  for (const [i, [id, name, aliases, area]] of graphRows(
+    tables,
+    "Entities",
+    ENTITY_HEADER
+  ).entries()) {
+    const names = [name, ...aliases ? aliases.split("|") : []];
+    if (!id || !recordIdPattern.test(id) || known.has(id) || !area?.trim() || area.length > 100 || (aliases?.length ?? 0) > 2e3 || names.some((label) => !label?.trim() || label.length > 200))
+      throw new Error(`Invalid or duplicate entity at Entities row ${i + 2}.`);
+    known.add(id);
+    if (!inScope2(area)) continue;
+    allowed.add(id);
+    if (names.some((label) => mentions(text, label))) roots.add(id);
+  }
+  for (const token of query.normalize("NFKC").match(/[\p{L}\p{N}_.-]+/gu) ?? []) {
+    const id = known.has(token) ? token : token.replace(/\.+$/, "");
+    if (allowed.has(id)) roots.add(id);
+  }
+  const links = /* @__PURE__ */ new Map();
+  function link(from, id, step) {
+    const list = links.get(from) ?? [];
+    list.push({ id, step });
+    links.set(from, list);
+  }
+  const rows = graphRows(tables, "Relationships", RELATION_HEADER);
+  for (const [i, [from, type, to]] of rows.entries()) {
+    if (!known.has(from) || !known.has(to) || from === to || !RELATIONSHIPS.some((t) => t === type))
+      throw new Error(`Invalid endpoint or relationship at Relationships row ${i + 2}.`);
+    if (!allowed.has(from) || !allowed.has(to)) continue;
+    link(from, to, ` -[${type}]-> ${to}`);
+    link(to, from, ` <-[${type}]- ${from}`);
+  }
+  function walk(start, weights) {
+    const seen = /* @__PURE__ */ new Set();
+    const queue = [];
+    for (const id of start) {
+      if (!allowed.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      queue.push({ id, depth: 0, path: id });
+    }
+    for (const { id, depth, path } of queue) {
+      const score = weights[depth];
+      if (currentIds.has(id) && score > (scores.get(id) ?? 0)) {
+        scores.set(id, score);
+        paths.set(id, [path]);
+      }
+      if (depth === 2) continue;
+      for (const next of links.get(id) ?? []) {
+        if (seen.has(next.id)) continue;
+        seen.add(next.id);
+        queue.push({ id: next.id, depth: depth + 1, path: path + next.step });
+      }
+    }
+  }
+  walk(roots, [1, 0.8, 0.6]);
+  if (seeds.length) walk(seeds, [0, 0.45, 0.3]);
+  return { scores, paths };
+}
+
+// src/hybrid.ts
+var HYBRID_HEADERS = {
+  Entities: ENTITY_HEADER,
+  Relationships: RELATION_HEADER,
+  "Search Index": ["id", "fingerprint", "keywords"],
+  Embeddings: ["id", "fingerprint", "model", "vector"]
+};
+var MODEL_ID = "all-MiniLM-L6-v2@1110a243:arm64-q8:mean256:i8-v1";
+function normalized(vector) {
+  if (!Array.isArray(vector) || vector.length !== 384 || !vector.every(Number.isFinite))
+    throw new Error("Expected 384 finite values from MiniLM.");
+  const length = Math.hypot(...vector);
+  if (!length || !Number.isFinite(length)) throw new Error("Invalid MiniLM vector norm.");
+  return vector.map((x) => x / length);
+}
+function pack(vector) {
+  const unit = normalized(vector);
+  const step = Math.max(...unit.map(Math.abs)) / 127;
+  return btoa(String.fromCharCode(...unit.map((x) => Math.round(x / step) + 128)));
+}
+function unpack(data) {
+  if (data.length !== 512 || /[^A-Za-z0-9+/]/.test(data)) throw new Error("Bad vector cell.");
+  return normalized(Array.from(atob(data), (c) => c.charCodeAt(0) - 128));
+}
+function words(value) {
+  return [...new Set(normalize(value).match(/[\p{L}\p{N}]+/gu) ?? [])];
+}
+function fingerprint(value) {
+  let a = 2166136261, b = 5381;
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b, 33) ^ c;
+  }
+  return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
+}
+function current(h, scope) {
+  return h.ordered.filter(
+    (r) => h.visible.has(r.id) && !h.disputed.has(r.id) && r.kind !== "session" && !["done", "cancelled"].includes(r.status) && (!scope || normalize(r.scope) === "project" || normalize(r.scope) === normalize(scope))
+  );
+}
+function document(r) {
+  const text = [r.text, r.next_action].filter(Boolean).join("\n");
+  return { id: r.id, text, key: fingerprint(text) };
+}
+function cache(tables, tab) {
+  const rows = /* @__PURE__ */ new Map();
+  const grid = tables[tab];
+  const header = HYBRID_HEADERS[tab];
+  if (grid === void 0) return rows;
+  if (!grid?.length || !header.every((name, i) => grid[0][i] === name))
+    throw new Error("Check the " + tab + " header.");
+  for (const cells of grid.slice(1)) {
+    if (cells.every((v) => v === "")) continue;
+    const [id] = cells;
+    if (!id || rows.has(id) || cells.some((v, i) => typeof v !== "string" || i >= header.length && v))
+      throw new Error("Invalid or duplicate row in " + tab + ".");
+    rows.set(id, cells);
+  }
+  return rows;
+}
+function usable(cells, key) {
+  if (cells?.[1] !== key || cells[2] !== MODEL_ID || !cells[3]) return;
+  try {
+    return unpack(cells[3]);
+  } catch {
+    return;
+  }
+}
+function planHybridIndex(tables) {
+  const h = inspect(readTables(tables));
+  const existing = cache(tables, "Embeddings");
+  cache(tables, "Search Index");
+  const ids = new Set(current(h).map((r) => r.id));
+  const order = [...existing.keys()];
+  const additions = [...h.records.keys()].filter((id) => ids.has(id) && !existing.has(id));
+  let used = 0;
+  const active = order.map((id) => ids.has(id) ? id : additions[used++]);
+  for (let i = 0; i < active.length; i++) {
+    if (active[i]) continue;
+    while (active.length > i && !active.at(-1)) active.pop();
+    if (i < active.length) active[i] = active.pop();
+  }
+  const docs = active.concat(additions.slice(used)).map((id) => document(h.records.get(id)));
+  const pending = docs.filter((d) => !usable(existing.get(d.id), d.key));
+  function finish(vectors) {
+    if (vectors.length !== pending.length) throw new Error("Incomplete embedding batch.");
+    const fresh = new Map(pending.map((d, i) => [d.id, pack(vectors[i])]));
+    return {
+      "Search Index": [
+        [...HYBRID_HEADERS["Search Index"]],
+        ...docs.map((d) => [d.id, d.key, words(d.text).join(" ")])
+      ],
+      Embeddings: [
+        [...HYBRID_HEADERS.Embeddings],
+        ...docs.map((d) => [d.id, d.key, MODEL_ID, fresh.get(d.id) ?? existing.get(d.id)[3]])
+      ]
+    };
+  }
+  return { pending, finish };
+}
+function hybridBriefing(h, tables, options) {
+  const { task, scope, limit, offset } = options;
+  if (!task?.trim()) throw new Error("Hybrid retrieval needs a task.");
+  const query = options.queryVector && normalized(options.queryVector);
+  const keywords = cache(tables, "Search Index");
+  const vectors = cache(tables, "Embeddings");
+  const terms = words(task);
+  const rows = current(h, scope);
+  const lexical = /* @__PURE__ */ new Map();
+  const semantic = /* @__PURE__ */ new Map();
+  const loneWords = /* @__PURE__ */ new Set();
+  const graphIds = /* @__PURE__ */ new Set();
+  for (const r of rows) {
+    const { id, key, text } = document(r);
+    if (!["unverified", "proposed"].includes(r.status)) graphIds.add(id);
+    const entry = keywords.get(id);
+    const tokens = new Set(entry?.[1] === key && entry[2] ? entry[2].split(" ") : words(text));
+    const matched = terms.filter((t) => tokens.has(t));
+    lexical.set(id, matched.length / Math.max(1, terms.length));
+    if (terms.length > 1 && matched.length === 1 && !/\p{N}/u.test(matched[0])) loneWords.add(id);
+    if (!query) continue;
+    const vector = usable(vectors.get(id), key);
+    if (vector)
+      semantic.set(
+        id,
+        vector.reduce((v, x, i) => v + x * query[i], 0)
+      );
+  }
+  const seeds = [...semantic].filter(([id, cosine]) => graphIds.has(id) && cosine >= 0.35).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+  const graph = graphContext(tables, [...h.records.values()], graphIds, task, scope, seeds);
+  const scored = rows.map(({ id }) => {
+    const cosine = semantic.get(id) ?? 0;
+    const tie = cosine >= 0.2 && loneWords.has(id);
+    const keyword = tie ? 0 : lexical.get(id) * 0.4;
+    const score = keyword + (cosine >= 0.2 ? cosine : 0) + (graph.scores.get(id) ?? 0);
+    return { id, score, tie };
+  });
+  scored.sort((a, b) => b.score - a.score || Number(b.tie) - Number(a.tie));
+  const ranks = new Map(scored.map(({ id, score }, i) => [id, score ? scored.length - i : 0]));
+  const page = briefing(h, { project: "", task, scope, limit, offset }, ranks);
+  const evidence = [...page.apply, ...page.open_tasks, ...page.pending, ...page.context].flatMap(
+    (r) => {
+      const id = r.id;
+      if (!ranks.get(id)) return [];
+      return [
+        { id, lexical: lexical.get(id), cosine: semantic.get(id), paths: graph.paths.get(id) }
+      ];
+    }
+  );
+  return {
+    ...page,
+    retrieval: {
+      mode: semantic.size ? "hybrid" : "graph+keywords",
+      compared: semantic.size,
+      unindexed: query ? rows.length - semantic.size : void 0,
+      evidence
+    }
+  };
+}
+function retrieveMemory(tables, options) {
+  return hybridBriefing(inspect(readTables(tables)), tables, options);
+}
+
+// src/hybrid-layout.ts
+var widths2 = {
+  id: 175,
+  name: 260,
+  aliases: 340,
+  scope: 140,
+  from: 175,
+  relationship: 180,
+  to: 175,
+  fingerprint: 190,
+  keywords: 440,
+  model: 400,
+  vector: 340
+};
+function checkMetadata(sheets) {
+  const ids = /* @__PURE__ */ new Set();
+  const names = /* @__PURE__ */ new Set();
+  for (const { sheetId, title } of sheets) {
+    if (!Number.isInteger(sheetId) || sheetId < 0 || sheetId > 2147483647 || ids.has(sheetId))
+      throw new Error("Missing, invalid or duplicate sheet ID.");
+    const name = title.trim().toLowerCase();
+    if (!name || names.has(name)) throw new Error("Missing or duplicate sheet title.");
+    ids.add(sheetId);
+    names.add(name);
+  }
+  return { ids, names };
+}
+function initializeHybridTabs(sheets) {
+  const { ids, names } = checkMetadata(sheets);
+  for (const title of Object.values(TABS)) {
+    if (!sheets.some((s) => s.title === title)) throw new Error("Missing memory tab " + title);
+  }
+  const requests = [];
+  let sheetId = 0;
+  for (const [title, columns] of Object.entries(HYBRID_HEADERS)) {
+    if (names.has(title.toLowerCase())) throw new Error("Hybrid tab already exists: " + title);
+    while (ids.has(sheetId)) sheetId++;
+    const gridProperties = { frozenRowCount: 1, rowCount: 1e3, columnCount: columns.length };
+    requests.push({ addSheet: { properties: { sheetId, title, gridProperties } } });
+    requests.push({
+      updateCells: {
+        start: { sheetId, rowIndex: 0, columnIndex: 0 },
+        rows: [
+          {
+            values: columns.map((stringValue) => ({
+              userEnteredValue: { stringValue },
+              userEnteredFormat: {
+                backgroundColor: { red: 0.06, green: 0.24, blue: 0.27 },
+                textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }
+              }
+            }))
+          }
+        ],
+        fields: "userEnteredValue,userEnteredFormat"
+      }
+    });
+    requests.push({
+      repeatCell: {
+        range: { sheetId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: columns.length },
+        cell: {
+          userEnteredFormat: {
+            verticalAlignment: "TOP",
+            wrapStrategy: title === "Embeddings" || title === "Search Index" ? "CLIP" : "WRAP",
+            numberFormat: { type: "TEXT" }
+          }
+        },
+        fields: "userEnteredFormat"
+      }
+    });
+    columns.forEach(
+      (key, startIndex) => requests.push({
+        updateDimensionProperties: {
+          range: { sheetId, dimension: "COLUMNS", startIndex, endIndex: startIndex + 1 },
+          properties: { pixelSize: widths2[key] },
+          fields: "pixelSize"
+        }
+      })
+    );
+    sheetId++;
+  }
+  return { requests };
+}
+function indexRows2(tables, title, live = false) {
+  const grid = tables[title];
+  const header = HYBRID_HEADERS[title];
+  if (!Array.isArray(grid) || !Array.isArray(grid[0]) || grid[0].length !== header.length || header.some((key, i) => grid[0][i] !== key))
+    throw new Error("Missing or altered index header in " + title);
+  const rows = grid.slice();
+  while (live && rows.length > 1 && Array.isArray(rows.at(-1)) && rows.at(-1).every((v) => v === ""))
+    rows.pop();
+  const seen = /* @__PURE__ */ new Set();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!Array.isArray(row) || row.length > header.length || !live && row.length !== header.length || row.some((value) => typeof value !== "string" || value.length > 5e4) || !row[0] || !recordIdPattern.test(row[0]) || seen.has(row[0]))
+      throw new Error(`Invalid or duplicate index row in ${title} at row ${i + 1}.`);
+    if (row.length < header.length) rows[i] = header.map((_, j) => row[j] ?? "");
+    seen.add(row[0]);
+  }
+  return rows;
+}
+function indexRequests(sheets, before, after) {
+  checkMetadata(sheets);
+  const requests = [];
+  for (const title of ["Search Index", "Embeddings"]) {
+    const sheet = sheets.find((s) => s.title === title);
+    const prior = indexRows2(before, title, true);
+    const next = indexRows2(after, title);
+    if (!sheet || !Number.isInteger(sheet.rowCount) || sheet.rowCount < prior.length)
+      throw new Error("Missing or stale metadata for " + title);
+    const { sheetId, rowCount } = sheet;
+    if (next.length > rowCount)
+      requests.push({
+        appendDimension: { sheetId, dimension: "ROWS", length: next.length - rowCount }
+      });
+    const changed = (i) => next[i].some((cell, j) => cell !== prior[i]?.[j]);
+    for (let i = 1; i < next.length; ) {
+      if (!changed(i)) {
+        i++;
+        continue;
+      }
+      const rowIndex = i;
+      const rows = [];
+      while (i < next.length && changed(i)) {
+        rows.push({
+          values: next[i++].map((stringValue) => ({ userEnteredValue: { stringValue } }))
+        });
+      }
+      requests.push({
+        updateCells: {
+          start: { sheetId, rowIndex, columnIndex: 0 },
+          rows,
+          fields: "userEnteredValue"
+        }
+      });
+    }
+    if (prior.length > next.length)
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: next.length,
+            endRowIndex: prior.length,
+            startColumnIndex: 0,
+            endColumnIndex: prior[0].length
+          },
+          cell: {},
+          fields: "userEnteredValue"
+        }
+      });
+  }
+  return { requests };
+}
+
 // src/skill.ts
 function resolveMemory(tabs3, options = {}) {
   return briefing(inspect(readTables(tabs3)), { project: "", ...options });
@@ -580,12 +1004,25 @@ function recallMemory(tabs3, options = {}) {
   return search(inspect(readTables(tabs3)), { project: "", ...options });
 }
 export {
+  COLUMNS,
+  HYBRID_HEADERS,
+  MODEL_ID,
+  TABS,
+  graphContext,
+  hybridBriefing,
+  indexRequests,
+  initializeHybridTabs,
   initializeTabs,
+  inspect,
+  normalize,
   planCheckpoint,
+  planHybridIndex,
   planMigration,
   planResume,
+  readTables,
   recallMemory,
   resolveMemory,
   resumeIndexRanges,
+  retrieveMemory,
   trimGridPadding
 };

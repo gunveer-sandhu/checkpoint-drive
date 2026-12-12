@@ -78,9 +78,11 @@ export function planResume(indexValues: Values, options: Options = {}) {
   const counts = [0, 0, 0, 0];
   for (const { row } of candidates) counts[briefingSection(row)]++;
   const pageEnd = (args.offset ?? 0) + (args.limit ?? 20);
+  // Graph neighbors may connect across briefing sections even on page one.
   let lastSection = 0;
   let available = counts[0];
-  while (lastSection < counts.length - 1 && available < pageEnd) available += counts[++lastSection];
+  while (lastSection < counts.length - 1 && (options.hybrid || available < pageEnd))
+    available += counts[++lastSection];
 
   // Coalesce adjacent rows without pulling in intermediate historical edits.
   const blocks: { kind: Kind; start: number; rows: Row[] }[] = [];
@@ -95,7 +97,7 @@ export function planResume(indexValues: Values, options: Options = {}) {
     ({ kind, start, rows }) => `'${TABS[kind]}'!A${start}:J${start + rows.length - 1}`,
   );
 
-  function resolve(rowValues: Values, freshIndexValues: Values) {
+  function resolveHistory(rowValues: Values, freshIndexValues: Values) {
     // A new successor can invalidate an unchanged selected row. Checking
     // just its own ID or modification time would miss that race.
     if (JSON.stringify(freshIndexValues) !== snapshot)
@@ -122,11 +124,12 @@ export function planResume(indexValues: Values, options: Options = {}) {
       }
     }
     const checked = inspect(indexed.map(({ row }) => loaded.get(row.id) ?? row));
-    // Keep all conflict groups, but never send index-only rows into ranking.
-    const page = briefing(
-      { ...checked, ordered: checked.ordered.filter((r) => loaded.has(r.id)) },
-      args,
-    );
+    // Keep all IDs and conflict groups for validation, but never rank index-only rows.
+    return { ...checked, ordered: checked.ordered.filter((r) => loaded.has(r.id)) };
+  }
+
+  function resolve(rowValues: Values, freshIndexValues: Values) {
+    const page = briefing(resolveHistory(rowValues, freshIndexValues), args);
     if (page.total < candidates.length) {
       // A byte cap may end this page early. Preserve its earlier cursor.
       page.next_offset ??= page.total;
@@ -134,7 +137,7 @@ export function planResume(indexValues: Values, options: Options = {}) {
     }
     return page;
   }
-  return { ranges, resolve };
+  return { ranges, resolve, resolveHistory };
 }
 
 export async function selectiveResume(

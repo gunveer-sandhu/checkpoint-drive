@@ -62,6 +62,20 @@ When responsible for maintaining memory, the agent saves a concise handoff after
 
 Give a work area when it matters, for example “Resume Atlas for the billing scope.” Selective resume checks replacement links across every tab before fetching applicable records. A project-wide rule still applies when its words do not match the request. Omitted history stays available through recall. See [how selective reads work](docs/format.md#selective-resume).
 
+## Optional hybrid retrieval in this checkout
+
+An opt-in [hybrid memory](skills/checkpoint-drive/references/hybrid.md) uses four extra tabs for entities, typed links, keywords and compact vectors. The existing seven tabs remain authoritative. The graph works without a local model. Semantic ranking uses a separately installed CPU encoder. The published v0.4.0 installer above predates this feature.
+
+Try the [synthetic retrieval checks](docs/hybrid-benchmark.md) before enabling the extension on a real project.
+
+## Optional agent-managed sync in this checkout
+
+[Link an individual Sheet to a private SQLite cache](skills/checkpoint-drive/references/sync.md) for two-way updates. The writer queues changes locally, checks Drive and verifies each uploaded record. A running host can react to reconnection. A closed agent catches up on the next writable session. A conflicting decision stays pending for review. The existing online workflow remains available without a local cache.
+
+Linked sessions can answer follow-up questions from a recently checked snapshot. They check editable records on refresh and fetch only the changed generated index rows when the existing cache can supply the rest. For large projects, a designated writer can [archive old handoffs](skills/checkpoint-drive/references/archive.md) on a separate tab in the same Sheet. This is an explicit operation. Existing projects keep their layout until the writer runs it.
+
+Run `node scripts/benchmark-sync.mjs --large` to exercise the archive planner with 118,900 synthetic handoffs and a simulated connector. Set up the optional local encoder to include semantic search in the same run.
+
 ## Other clients
 
 The same memory format works with compatible native connectors or an explicitly configured Checkpoint Drive MCP server. Each host needs access to the same Sheet. Try the [disposable cross-client exercise](docs/interoperability.md) before connecting a new agent. Check [discovery differences](docs/connectors.md#discovery-across-modes) first.

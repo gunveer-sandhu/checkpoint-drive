@@ -60,7 +60,11 @@ export function briefingSection(r: Row) {
   return 3;
 }
 
-export function briefing(h: History, args: Args<"resume_project">) {
+export function briefing(
+  h: History,
+  args: Args<"resume_project">,
+  rank?: ReadonlyMap<string, number>,
+) {
   const scoped = h.ordered.filter((r) => h.visible.has(r.id) && inScope(r, args.scope));
   const checkpoints = scoped.filter((r) => r.kind === "session");
   const checkpoint =
@@ -80,8 +84,9 @@ export function briefing(h: History, args: Args<"resume_project">) {
     if (r.kind === "session" || h.disputed.has(r.id) || ["done", "cancelled"].includes(r.status))
       return [];
     const section = briefingSection(r);
-    const haystack = searchable(r);
-    const score = [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
+    const haystack = rank ? "" : searchable(r);
+    const score =
+      rank?.get(r.id) ?? [...terms].reduce((sum, t) => sum + Number(haystack.includes(t)), 0);
     return [{ section, score, row: compact(r) }];
   });
   // Rank only inside a section. Keyword misses cannot demote policy below background notes.

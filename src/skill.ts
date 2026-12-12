@@ -17,3 +17,16 @@ export function resolveMemory(tabs: Tables, options: Omit<Args<"resume_project">
 export function recallMemory(tabs: Tables, options: Omit<Args<"recall">, "project"> = {}) {
   return search(inspect(readTables(tabs)), { project: "", ...options });
 }
+export {
+  hybridBriefing,
+  retrieveMemory,
+  planHybridIndex,
+  MODEL_ID,
+  HYBRID_HEADERS,
+} from "./hybrid.js";
+export { initializeHybridTabs, indexRequests } from "./hybrid-layout.js";
+// Reuse the exact same validation and column order in the optional local sync helper.
+export { COLUMNS, TABS } from "./store.js";
+export { normalize, inspect } from "./history.js";
+export { readTables } from "./tables.js";
+export { graphContext } from "./graph.js";
