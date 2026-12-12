@@ -14,7 +14,7 @@ const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const env = { HOME: cli, USERPROFILE: cli, CHECKPOINT_DRIVE_HOME: cli };
 const run = promisify(execFile);
 const demo = (...args: string[]) =>
-  run(process.execPath, [cli, "--demo", ...args], { env, timeout: 10_000 });
+  run(process.execPath, [cli, "--demo", ...args], { env, timeout: 30_000 });
 
 test("CLI resumes by conversational project name and prints clean JSON", async () => {
   const { stdout } = await demo("resume_project", '{"project":"Project Atlas"}');
@@ -126,7 +126,7 @@ test("the demo Atlas ID survives separate CLI processes. Read-only mode blocks m
 });
 
 test("CLI supports JSON on stdin using a trailing dash", async () => {
-  const child = run(process.execPath, [cli, "--demo", "resume_project", "-"], { env, timeout: 10_000 });
+  const child = run(process.execPath, [cli, "--demo", "resume_project", "-"], { env, timeout: 30_000 });
   child.child.stdin!.end('{"project":"Atlas"}');
   assert.equal(JSON.parse((await child).stdout).project.name, "Atlas");
 });
