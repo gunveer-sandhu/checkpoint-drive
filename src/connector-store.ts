@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { initializeTabs } from "./google-store.js";
-import { COLUMNS, TABS, type Kind, type Project, type Row, type Store } from "./store.js";
+import { initializeTabs } from "./layout.js";
+import { readTables } from "./tables.js";
+import { COLUMNS, TABS, type Project, type Row, type Store } from "./store.js";
 
 const PREFIX = "PCK Memory — ";
 const driveId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
@@ -118,22 +119,7 @@ export class ConnectorStore implements Store {
     const { sheets } = await this.invoke("read", { id, tabs: [...titles] }, snapshot);
     if (new Set(sheets.map((s) => s.id)).size !== titles.length)
       throw new Error("Duplicate sheet ID in connector response.");
-    const byTitle = new Map(sheets.map((sheet) => [sheet.title, sheet]));
-    const rows: Row[] = [];
-    for (const [kind, title] of Object.entries(TABS)) {
-      const [header, ...values] = byTitle.get(title)?.values ?? [];
-      if (header?.length !== COLUMNS.length || COLUMNS.some((key, i) => key !== header[i]))
-        throw new Error(`Missing or altered ${title} tab or header. Restore the original schema.`);
-      for (const [index, cells] of values.entries()) {
-        if (!cells[0]?.trim() || cells.length > COLUMNS.length)
-          throw new Error(`Invalid memory row in ${title} at row ${index + 2}.`);
-        const row = { kind: kind as Kind } as Row;
-        COLUMNS.forEach((key, i) => {
-          row[key] = cells[i] ?? "";
-        });
-        rows.push(row);
-      }
-    }
+    const rows = readTables(Object.fromEntries(sheets.map((s) => [s.title, s.values])));
     this.tabIds.set(id, new Map(sheets.map((sheet) => [sheet.title, sheet.id])));
     return rows;
   }

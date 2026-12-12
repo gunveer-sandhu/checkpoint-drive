@@ -1,6 +1,15 @@
-import { z } from "zod";
-import { COLUMNS, TABS, type Row } from "./store.js";
-import { rowId, statuses } from "./tools.js";
+import { COLUMNS, TABS, recordIdPattern, statuses, type Row } from "./store.js";
+
+// Stored timestamps are UTC. Check the calendar date before using it for ordering.
+function validUTC(value: string) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?Z$/.test(value)
+  )
+    return false;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value.slice(0, 10);
+}
 
 export function normalize(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
@@ -13,8 +22,9 @@ export function sameContent(left: Row, right: Row) {
 function validateRow(row: Row) {
   if (
     !Object.hasOwn(TABS, row.kind) ||
-    !rowId.safeParse(row.id).success ||
-    !z.iso.datetime().safeParse(row.created_at).success
+    typeof row.id !== "string" ||
+    !recordIdPattern.test(row.id) ||
+    !validUTC(row.created_at)
   ) {
     throw new Error("Invalid kind, record ID or timestamp. Inspect the project spreadsheet.");
   }

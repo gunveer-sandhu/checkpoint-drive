@@ -20,7 +20,7 @@ printf '%s' '{"project":"Project Atlas"}' | checkpoint-drive --demo resume_proje
 
 ### Find and resume
 
-Project names match after Unicode normalization, ignoring case, extra whitespace and an optional leading “Project ”. Use a name up to 120 characters. The reserved selector `id:<spreadsheet ID>` picks an exact project. The [bridge](connectors.md) identifies spreadsheets by prefix and optional folder. Standalone discovery requires a registered spreadsheet. It does not scan ordinary Google Docs. Match failures and incomplete Drive results stop the operation.
+Project names match after Unicode normalization, ignoring case, extra whitespace and an optional leading “Project ”. Use a name up to 120 characters. The reserved selector `id:<spreadsheet ID>` picks an exact project. The Codex skill and [bridge](connectors.md) identify spreadsheets by prefix and optional folder. Standalone discovery requires a registered spreadsheet. It does not scan ordinary Google Docs. Match failures and incomplete Drive results stop the operation.
 
 A new project creates a Google Sheet named **PCK Memory — Atlas** for the example name Atlas. In standalone mode the tool registers the Drive property `pckMemory=1` after it verifies all headers. Moving the file keeps its ID. Renaming it changes the name used for discovery. Use a single writer to create projects as two clients could create identically named spreadsheets.
 

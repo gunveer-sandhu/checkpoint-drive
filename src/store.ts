@@ -8,6 +8,18 @@ export const TABS = {
   source: "Sources",
 } as const;
 export type Kind = keyof typeof TABS;
+export const statuses: Record<Kind, readonly string[]> = {
+  decision: ["accepted", "proposed", "retired"],
+  constraint: ["active", "proposed", "retired"],
+  fact: ["confirmed", "unverified", "retired"],
+  lesson: ["observed", "retired"],
+  task: ["planned", "in_progress", "blocked", "done", "cancelled", "retired"],
+  source: ["active", "retired"],
+  session: ["checkpoint"],
+};
+
+export const recordIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
 export const COLUMNS = [
   "id",
   "created_at",

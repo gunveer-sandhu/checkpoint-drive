@@ -1,6 +1,6 @@
 {
   "name": "checkpoint-drive",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Google Drive project memory for Project Checkpoint Kit, with an MCP server and CLI",
   "type": "module",
   "license": "MIT",
@@ -21,9 +21,10 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.check.json",
-    "test": "npm run build && node --import tsx --test test/*.test.ts",
-    "prepack": "npm run build"
+    "check": "tsc -p tsconfig.check.json && node scripts/build-skill.mjs --check",
+    "test": "npm run build && node scripts/build-skill.mjs --check && node --import tsx --test test/*.test.ts",
+    "prepack": "npm run build",
+    "build:skill": "node scripts/build-skill.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -33,7 +34,8 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "typescript": "~5.9.3",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "esbuild": "0.28.2"
   },
   "bundleDependencies": true,
   "repository": {

@@ -1,0 +1,15 @@
+import { inspect } from "./history.js";
+import { briefing, search } from "./brief.js";
+import { readTables } from "./tables.js";
+import type { Args } from "./tools.js";
+export { initializeTabs } from "./layout.js";
+
+// The skill is also distributed on its own. Keep this entry point pure so any
+// host can supply authorized sheet values without installing a package.
+type Tables = Record<string, string[][]>;
+export function resolveMemory(tabs: Tables, options: Omit<Args<"resume_project">, "project"> = {}) {
+  return briefing(inspect(readTables(tabs)), { project: "", ...options });
+}
+export function recallMemory(tabs: Tables, options: Omit<Args<"recall">, "project"> = {}) {
+  return search(inspect(readTables(tabs)), { project: "", ...options });
+}

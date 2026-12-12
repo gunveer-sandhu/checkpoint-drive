@@ -1,15 +1,60 @@
-# Use a host's Google Drive connection
+# Google Drive connection options
 
-Use `bridge` when a host can run the CLI and already has authenticated Drive and Sheets operations. The host supplies five functions and keeps its credentials. Checkpoint Drive runs one [tool](format.md#tool-reference) through an in-process MCP client and server, sending storage requests to the host. Drive search alone is insufficient.
+## Codex skill
 
-## Choose the discovery scope
+[Install the self-contained skill](../README.md#install-in-codex) in Codex with Google Drive already connected. Codex uses the native actions directly. No separate login, credentials file, CLI, MCP server or adapter is required.
 
-- **Local CLI and `serve`** use [desktop authorization](google-setup.md) and discover accessible Sheets marked with the Drive property `pckMemory=1`.
-- **Bridge** searches the host's accessible, untrashed native Sheets for the exact name prefix `PCK Memory — `. Use `--folder ID` to restrict discovery and creation to one folder's direct children. This option applies only to `bridge`. Set the same folder on the host relay. Without it, search spans the connector's accessible scope.
+| Task | Required connected actions |
+| --- | --- |
+| Discover projects | Search Drive across all matching result pages |
+| Resume and recall | Read spreadsheet metadata and complete cell ranges |
+| Save a decision, replacement or checkpoint | Update Sheets in a batch and read back the written record |
+| Create a memory on request | Create a Google spreadsheet, initialize the seven tabs and verify them |
 
-A prefixed local project can appear in bridge results if the host can access it. Bridge creation does not set the local discovery property. Check the file ID before creating another project. For ambiguous names, use `id:<spreadsheet ID>` from `list_projects`.
+On the next turn, ask `$checkpoint-drive List my project memories without changing anything.` Then try “Let’s continue Project Atlas” in a fresh chat with a saved project name. Skill selection is model-driven. Use `$checkpoint-drive` explicitly if Codex misses the cue. Restart Codex if the new skill is unavailable.
 
-## Bind actions directly in a Node host
+A preview-only connector cannot establish a complete briefing. If an operation is unavailable, report that gap and keep the user's scope intact. See the [native workflow](../skills/checkpoint-drive/references/host-drive.md) for the full procedure.
+
+## Discovery across modes
+
+- **Skill, Node adapter and bridge** use the exact spreadsheet name prefix `PCK Memory — ` within the authorized scope. They do not bulk-import Docs. For a folder restriction in bridge mode, supply `--folder ID` and the same folder to the relay. This covers direct children only.
+- **Standalone CLI and MCP server** use [desktop authorization](google-setup.md) and discover accessible Sheets marked with the Drive property `pckMemory=1`. Standalone creation sets the property. Native and bridge creation use the name prefix alone.
+
+A prefixed standalone Sheet can be found by the skill if Codex has access. A skill-created Sheet may be absent from standalone results. Check the original file first. Never create a new memory to resolve a failed lookup. For ambiguous matches, identify the correct spreadsheet by ID before proceeding.
+
+## Optional standalone CLI and MCP server
+
+Use the [Node package](../README.md#optional-nodejs-package) for a separate local connection. Follow the [desktop setup guide](google-setup.md). The examples use `checkpoint-drive` for the installed executable or `node dist/cli.js` in a built checkout.
+
+```sh
+checkpoint-drive auth /path/to/client.json
+checkpoint-drive --read-only list_projects
+```
+
+For MCP over stdio, configure absolute paths. The installed script is `checkpoint-local/node_modules/checkpoint-drive/dist/cli.js`. A source build uses `dist/cli.js`.
+
+```json
+{
+  "mcpServers": {
+    "checkpoint-drive": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/dist/cli.js", "--read-only", "serve"]
+    }
+  }
+}
+```
+
+Equivalent TOML configuration
+
+```toml
+[mcp_servers.checkpoint-drive]
+command = "/absolute/path/to/node"
+args = ["/absolute/path/to/dist/cli.js", "--read-only", "serve"]
+```
+
+Add `"--demo"` before `"serve"` for an offline rehearsal. Remove `"--read-only"` only for an authorized writer. This flag limits the process's tools and leaves Google permissions unchanged.
+
+## Optional Node adapter
 
 If a Node host can pass the authorized actions as JavaScript functions, use this shorter path. It calls the same memory engine directly. Use the bridge protocol below for a host that keeps the connector separate from the CLI.
 
@@ -22,11 +67,11 @@ const briefing = await memory.run("resume_project", { project: "Project Atlas" }
 
 Supply `actions` from the host. The [structured action adapter](../integrations/agent-drive.mjs) expects `search`, `get_spreadsheet_metadata`, and `get_spreadsheet_cells`. It unwraps `structuredContent`, maps search `results` and `next_page_token` to Drive pages, and maps create responses from `fileId` and `title` to `id` and `name`. To enable authorized writes, supply `create_file` and `batch_update_spreadsheet` and explicitly pass `readOnly: false`. The adapter accepts functions only. A separate process cannot automatically inherit the host's authenticated actions.
 
-The Codex trial used the Google Drive connector with this structured action convention and the CLI bridge below. For a different agent host, map equivalent operations and verify them in a test folder. Claude support has not been tested.
+The CLI bridge was exercised through a live Codex Drive connection with fictional data. Standalone desktop OAuth remains unverified in live use.
 
-## Run one operation
+## Optional CLI bridge
 
-The host launches a process like this and answers its requests until it exits.
+Use this protocol when a host keeps its connector separate from the Node process. The host launches one command and answers its requests until it exits. Running the command alone waits for replies.
 
 ```sh
 checkpoint-drive --read-only --folder FOLDER_ID bridge resume_project '{"project":"Project Atlas"}'
@@ -41,7 +86,7 @@ Pass tool arguments as inline JSON. Standard input is reserved for replies. Each
 
 Answer each request exactly once with the same numeric ID. On failure send `{"id":1,"error":"Connector failed"}` using the active ID. Never forward credentials or raw error bodies. Keep stdin open for subsequent requests. Success emits a final object with `type` set to `result` and the tool output in `result`, then exits zero. Errors go to stderr with a nonzero exit.
 
-## Bind the host API
+### Bind the host API
 
 Create one [relay](../integrations/drive-relay.mjs) per command. Supply async functions returning unwrapped objects. Throw on errors or truncated data.
 
@@ -78,7 +123,7 @@ for await (const line of lines) {
 // Check the process exit status and final result before reporting success.
 ```
 
-## Limits and recovery
+### Bridge limits and recovery
 
 Keep rows contiguous on all seven tabs, with plain text in A–I. The relay reads A–J in bounded 500-row blocks through the end of each tab. It rejects gaps inside populated data. Each read transfers the full project, even for a paginated briefing. The operation timeout is 30 minutes.
 

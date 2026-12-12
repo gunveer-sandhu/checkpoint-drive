@@ -1,15 +1,5 @@
 import { z } from "zod";
-import { TABS, type Kind } from "./store.js";
-
-export const statuses: Record<Kind, readonly string[]> = {
-  decision: ["accepted", "proposed", "retired"],
-  constraint: ["active", "proposed", "retired"],
-  fact: ["confirmed", "unverified", "retired"],
-  lesson: ["observed", "retired"],
-  task: ["planned", "in_progress", "blocked", "done", "cancelled", "retired"],
-  source: ["active", "retired"],
-  session: ["checkpoint"],
-};
+import { TABS, recordIdPattern, type Kind } from "./store.js";
 
 const line = (max: number) =>
   z
@@ -28,7 +18,7 @@ const paragraph = (max: number) =>
       (s) => !/[\x00-\x08\x0b-\x1f\x7f]/.test(s),
       "Remove control characters or use LF line endings.",
     );
-export const rowId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
+export const rowId = z.string().regex(recordIdPattern);
 const project = line(240).describe("Project name or id:<spreadsheet ID> from list_projects.");
 const scope = line(100).describe("Exact work area, e.g. billing. Use project for project-wide records.");
 const request_id = rowId.optional().describe("Unique new record ID. Reuse only for an identical retry.");

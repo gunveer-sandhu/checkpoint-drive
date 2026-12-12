@@ -2,6 +2,12 @@
 
 A useful first contribution is a read-only adapter for a host that already connects to Google Drive. For example, if you use Claude, first check whether your particular host can run a subprocess and expose Drive search and raw Sheets grid data to it. A document preview alone cannot verify a decision record. Document any missing capabilities before claiming support.
 
+## Work on the Codex skill
+
+Install only the folder `skills/checkpoint-drive` to exercise the native Google Drive path. The instructions and local references must be sufficient without a checkout, package installation or secondary sign-in. Check that a fresh session resumes a fictional project by name and distinguishes a current decision from its predecessor and a proposal. Never use production records in a test.
+
+For changes to the decision logic, edit the shared TypeScript sources and run `npm run build:skill`. Commit the regenerated `skills/checkpoint-drive/scripts/resolve.mjs` with the source change. The test suite checks that it is current and works when isolated from the package.
+
 ## Build a host adapter
 
 1. Keep authentication in the host. In `integrations/`, map its existing tools to the bindings in [drive-relay.mjs](integrations/drive-relay.mjs). Start with `search`, `metadata` and `cells`. Preserve pagination, folder scope, numeric tab IDs and literal cell values. Fail on incomplete responses.
