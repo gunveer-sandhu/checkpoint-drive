@@ -16,18 +16,23 @@ Enable sync for one explicitly selected project on a trusted device. Existing in
 The standalone helper requires Node 22.14 or later and its built-in SQLite module. Import `startAgentSync` from `scripts/sync-agent.mjs`. The repository also exposes the same entry point as `linkedDrive` from `integrations/connected.mjs`. Supply existing authorized actions for `get_profile`, `get_file_metadata`, `search`, `get_spreadsheet_metadata`, `get_spreadsheet_cells`, and for a writer, `batch_update_spreadsheet`.
 
 ```js
+// A readiness request is read-only even for the usual writer.
+const writable = !readinessOnly && designatedWriter && requestAllowsWrites;
 const session = await startAgentSync(actions, {
   account, fileId, directory, folderId,
-  readOnly: !designatedWriter,
+  readOnly: !writable,
   events: connectivityEvents,
   report: showSyncResult,
   offline: hostIsOffline,
 });
 try {
-  const briefing = await session.resume({task: "Prepare the foyer", hybrid: true});
-  // Only a designated writer with an authorized change should call save.
-  if (authorizedDecision) await session.save("Decisions", authorizedDecision);
-  await session.checkpoint();
+  if (readinessOnly) {
+    showReadiness(await session.readiness());
+  } else {
+    const briefing = await session.resume({task: "Prepare the foyer", hybrid: true});
+    if (writable && authorizedDecision) await session.save("Decisions", authorizedDecision);
+    if (writable) await session.checkpoint();
+  }
 } finally {
   session.close();
 }
@@ -51,7 +56,7 @@ If an upload is confirmed but its new clean snapshot exceeds the configured budg
 
 The local helper has no credentials and cannot operate the host's connector by itself. The agent must complete each remote step. Use `node scripts/sync-cli.mjs <operation>` from this skill directory with the trusted host's `CHECKPOINT_CACHE_DIR`, `CHECKPOINT_ACCOUNT` and `CHECKPOINT_FILE_ID` set. Supply JSON through stdin. Only the designated writer may add `--writer`.
 
-- `status` checks version and pending count. `pending` shows the local changes and any conflict for private review.
+- `readiness` inspects the [project's local capabilities](readiness.md) without creating a cache or draining a queue. `status` checks version and pending count. `pending` shows the local changes and any conflict for private review.
 - `observe` accepts `{account,fileId,complete:true,versionBefore,version,tables}` after verified connector reads of the selected Sheet. Pass exact decimal version strings from before and after the read, or null for both if unavailable. Supply all seven or eleven tab matrices, including headers. Never supply a scoped or partial briefing. Abort on gaps, formulas, denied access or truncated reads. A validated active file with an unchanged version and zero pending edits can skip another observation.
 - `resume` and `recall` take local search options. A local result is marked cached or pending until the agent has separately checked freshness.
 - `stage --writer` accepts `{tab,cells}`. Use the literal column order from the [save procedure](save.md) or the graph headers. On reconnect or after a local save, run a fresh `observe --writer`. If it returns `next`, verify permission and the live destination header and append only those literal cells through the host connector. Read back and observe again until the queue is empty or a conflict is reported. A local status alone never proves a successful Drive write.

@@ -3,10 +3,12 @@
 // No Google credentials, network calls or remote write actions in this CLI.
 import { readFileSync } from "node:fs";
 import { localStep } from "./sync.mjs";
+const [operation, role, ...rest] = process.argv.slice(2);
 try {
-  const [operation, role, ...rest] = process.argv.slice(2);
   if (
-    !["status", "observe", "stage", "resume", "recall", "pending", "discard"].includes(operation) ||
+    !["status", "readiness", "observe", "stage", "resume", "recall", "pending", "discard"].includes(
+      operation,
+    ) ||
     (role && role !== "--writer") ||
     rest.length
   )
@@ -18,7 +20,9 @@ try {
     CHECKPOINT_CACHE_MAX_BYTES: budget,
   } = process.env;
   const input =
-    operation === "status" || operation === "pending" ? {} : JSON.parse(readFileSync(0, "utf8"));
+    ["status", "readiness", "pending"].includes(operation)
+      ? {}
+      : JSON.parse(readFileSync(0, "utf8"));
   console.log(
     JSON.stringify(
       await localStep(
@@ -35,6 +39,8 @@ try {
     ),
   );
 } catch (error) {
-  console.error(error instanceof SyntaxError ? "Invalid JSON input." : error.message);
+  if (operation === "readiness")
+    console.error("Could not inspect the linked cache. Verify the binding and preserve pending edits.");
+  else console.error(error instanceof SyntaxError ? "Invalid JSON input." : error.message);
   process.exitCode = 1;
 }

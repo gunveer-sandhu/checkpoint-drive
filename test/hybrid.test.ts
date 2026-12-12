@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { planHybridIndex, retrieveMemory, MODEL_ID } from "../src/hybrid.js";
-import { encodeLocal, encodeQuery } from "../skills/checkpoint-drive/scripts/encoder.mjs";
+import { encodeLocal, encodeQuery, probeEncoder } from "../skills/checkpoint-drive/scripts/encoder.mjs";
 import { resolveMemory } from "../src/skill.js";
 import { heron } from "./hybrid-fixture.js";
 
@@ -108,7 +108,7 @@ test("mismatched models, corrupt vectors and duplicate IDs cannot silently count
 test(
   "offline MiniLM ranks the seven Silver Heron questions",
   {
-    skip: !process.env.CHECKPOINT_MODEL_DIR && "Set CHECKPOINT_MODEL_DIR for model integration",
+    skip: ["missing", "disabled"].includes((await probeEncoder()).status) && "Optional local MiniLM",
   },
   async () => {
     const data = heron(192);

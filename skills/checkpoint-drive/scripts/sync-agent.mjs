@@ -45,6 +45,10 @@ export async function startAgentSync(actions, options) {
         return disconnected;
       },
       status: session.status,
+      readiness() {
+        active();
+        return session.readiness({ offline: disconnected });
+      },
       resume(args, { fresh = false } = {}) {
         active();
         if (fresh && disconnected) throw new Error("Fresh reads require a connection.");

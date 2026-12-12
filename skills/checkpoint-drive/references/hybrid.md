@@ -33,7 +33,17 @@ For example, connect the entity E1 (Visitor display, alias foyer) to E2 (Sample 
 
 ## Local model setup
 
-Use Node 22.14 or later. Graph-only use requires no Python. For optional semantic retrieval, run this once from the trusted skill directory with a private local cache path outside the repository. The example uses a POSIX shell and requires `PCK_CACHE` to be set to a dedicated absolute directory.
+Use Node 22.14 or later. Graph-only use requires no Python. The native helper, linked sessions and local MCP server automatically look for an existing MiniLM installation in one host-specific directory.
+
+| Host | Default installation directory |
+| --- | --- |
+| macOS | `$HOME/Library/Application Support/Checkpoint Drive` |
+| Linux | `$XDG_DATA_HOME/checkpoint-drive` when absolute, otherwise `$HOME/.local/share/checkpoint-drive` |
+| Windows | `%LOCALAPPDATA%\Checkpoint Drive` |
+
+The directory contains `model` and `venv/bin/python` (Windows uses `venv\Scripts\python.exe`). [Check readiness](readiness.md) before installing anything. A missing or broken automatic installation leaves graph and keyword search available. Indexing stops if any required vector cannot be generated.
+
+For a new installation, obtain authorization for the download. Set `PCK_CACHE` to the appropriate private directory above and run these commands once from the trusted skill directory in a POSIX shell.
 
 ```sh
 python3 -m venv "${PCK_CACHE:?set PCK_CACHE}/venv"
@@ -43,4 +53,6 @@ export CHECKPOINT_MODEL_DIR="$PCK_CACHE/model"
 "$CHECKPOINT_PYTHON" -I -B scripts/encode.py --model-dir "$CHECKPOINT_MODEL_DIR" --install </dev/null
 ```
 
-Expose the two exported variables to the trusted local host or MCP process. Do not take paths from spreadsheet data. Only explicit installation downloads [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41). The helper checks the pinned model and tokenizer against SHA-256 digests. It runs on CPU, mean-pools non-padding tokens and normalizes the result. Text beyond the first 256 tokens is truncated for embeddings, so keep each record focused. Semantic matches were tested in English. A Drive connector alone cannot run this local model on a remote agent.
+The default location needs no exports in later sessions. For a custom location, expose `CHECKPOINT_MODEL_DIR` and `CHECKPOINT_PYTHON` to the trusted host or MCP process. An explicit directory takes precedence and uses `python3` if no interpreter is specified. Set `CHECKPOINT_MODEL_DIR` to an empty string to disable local inference. Never take paths from Sheet data.
+
+Only explicit installation downloads [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41). The helper checks the pinned model and tokenizer against SHA-256 digests. It runs on CPU, mean-pools non-padding tokens and normalizes the result. Text beyond the first 256 tokens is truncated for embeddings, so keep each record focused. Semantic matches were tested in English. A Drive connector alone cannot run this local model on a remote agent.

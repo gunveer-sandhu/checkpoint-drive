@@ -285,17 +285,25 @@ test("host reconnect automatically drains staged work, and closing detaches list
     "Test",
   ]);
   assert.equal(result.status, "pending");
+  const queued = await s.readiness();
+  assert.equal(queued.cache, "available");
+  assert.equal(queued.sync, "pending");
+  assert.equal(queued.pending, 1);
+  assert.equal(queued.offline, true);
+  assert.equal(f.ranges.length, before);
   assert.equal(f.batches.length, 0);
   events.dispatchEvent(new Event("online"));
   const sync = await reported;
   assert.equal(sync.status, "synced");
   assert.equal(sync.pending, 0);
+  assert.equal((await s.readiness()).pending, 0);
   assert.equal(f.batches.length, 1);
   assert.equal((await s.resume()).apply[0].id, "D50");
   s.close();
   events.dispatchEvent(new Event("offline"));
   assert.equal(s.offline, false);
   assert.throws(() => s.resume(), /closed/);
+  assert.throws(() => s.readiness(), /closed/);
 });
 
 test("linked lookups reuse a verified session and force refresh for direct changes or access errors", async (t) => {

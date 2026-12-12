@@ -645,10 +645,12 @@ function graphContext(tables, allRows, currentIds, query, scope, seeds = []) {
     links.set(from, list);
   }
   const rows = graphRows(tables, "Relationships", RELATION_HEADER);
+  let graphLinks = 0;
   for (const [i, [from, type, to]] of rows.entries()) {
     if (!known.has(from) || !known.has(to) || from === to || !RELATIONSHIPS.some((t) => t === type))
       throw new Error(`Invalid endpoint or relationship at Relationships row ${i + 2}.`);
     if (!allowed.has(from) || !allowed.has(to)) continue;
+    if (currentIds.has(from) || currentIds.has(to)) graphLinks++;
     link(from, to, ` -[${type}]-> ${to}`);
     link(to, from, ` <-[${type}]- ${from}`);
   }
@@ -676,7 +678,7 @@ function graphContext(tables, allRows, currentIds, query, scope, seeds = []) {
   }
   walk(roots, [1, 0.8, 0.6]);
   if (seeds.length) walk(seeds, [0, 0.45, 0.3]);
-  return { scores, paths };
+  return { scores, paths, graphLinks };
 }
 
 // src/hybrid.ts
@@ -748,6 +750,31 @@ function usable(cells, key) {
     return;
   }
 }
+function inspectRetrieval(tables) {
+  const history = inspect(readTables(tables));
+  const tabs3 = Object.keys(HYBRID_HEADERS);
+  const count = tabs3.filter((name) => Object.hasOwn(tables, name)).length;
+  if (!count) return { layout: "standard", graphLinks: 0, vectors: null };
+  if (count !== tabs3.length) return { layout: "incomplete", graphLinks: null, vectors: null };
+  try {
+    const rows = current(history);
+    const graph = graphContext(tables, [...history.records.values()], graphRecords(rows), "");
+    cache(tables, "Search Index");
+    const vectors = cache(tables, "Embeddings");
+    let valid = 0;
+    for (const row of rows) if (usable(vectors.get(row.id), document(row).key)) valid++;
+    return {
+      layout: "hybrid",
+      graphLinks: graph.graphLinks,
+      vectors: { eligible: rows.length, current: valid }
+    };
+  } catch {
+    return { layout: "invalid", graphLinks: null, vectors: null };
+  }
+}
+function graphRecords(rows) {
+  return new Set(rows.filter((r) => !["unverified", "proposed"].includes(r.status)).map((r) => r.id));
+}
 function planHybridIndex(tables) {
   const h = inspect(readTables(tables));
   const existing = cache(tables, "Embeddings");
@@ -791,10 +818,9 @@ function hybridBriefing(h, tables, options) {
   const lexical = /* @__PURE__ */ new Map();
   const semantic = /* @__PURE__ */ new Map();
   const loneWords = /* @__PURE__ */ new Set();
-  const graphIds = /* @__PURE__ */ new Set();
+  const graphIds = graphRecords(rows);
   for (const r of rows) {
     const { id, key, text } = document(r);
-    if (!["unverified", "proposed"].includes(r.status)) graphIds.add(id);
     const entry = keywords.get(id);
     const tokens = new Set(entry?.[1] === key && entry[2] ? entry[2].split(" ") : words(text));
     const matched = terms.filter((t) => tokens.has(t));
@@ -833,6 +859,7 @@ function hybridBriefing(h, tables, options) {
     ...page,
     retrieval: {
       mode: semantic.size ? "hybrid" : "graph+keywords",
+      graphLinks: graph.graphLinks,
       compared: semantic.size,
       unindexed: query ? rows.length - semantic.size : void 0,
       evidence
@@ -1014,6 +1041,7 @@ export {
   initializeHybridTabs,
   initializeTabs,
   inspect,
+  inspectRetrieval,
   normalize,
   planCheckpoint,
   planHybridIndex,

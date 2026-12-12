@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encodeLocal, encodeQuery } from "../skills/checkpoint-drive/scripts/encoder.mjs";
+import { encodeLocal, encodeQuery, probeEncoder } from "../skills/checkpoint-drive/scripts/encoder.mjs";
 import { planHybridIndex, retrieveMemory } from "../src/hybrid.js";
 import { COLUMNS, TABS } from "../src/store.js";
 
+const skip = ["missing", "disabled"].includes((await probeEncoder()).status) && "Optional local MiniLM";
 const walkthrough = "Show fake users in a walkthrough";
 const demo = "Use synthetic customer data for product demonstrations.";
 const arrival = "Ask arriving visitors to show the code LANTERN-73.";
@@ -77,9 +78,21 @@ test("a lone hit breaks semantic ties and fallback still works without embedding
   }
 });
 
+test("MiniLM finds the walkthrough policy ahead of a more recent leave policy", { skip }, async () => {
+  const tables = fixture(demo, "Give employees twenty days of annual leave.");
+  const task = "What information can go into our product walkthrough?";
+  const plan = planHybridIndex(tables);
+  const vectors = await encodeLocal(plan.pending.map((r) => r.text));
+  assert.ok(vectors);
+  Object.assign(tables, plan.finish(vectors));
+  const result = retrieveMemory(tables, { task, queryVector: await encodeQuery(task) });
+  assert.equal(result.retrieval.compared, 2);
+  assert.equal(result.apply[0].id, "D7");
+});
+
 test(
   "local MiniLM still finds the demonstration rule after the arrival rule is indexed",
-  { skip: !process.env.CHECKPOINT_MODEL_DIR && "Set CHECKPOINT_MODEL_DIR for model integration" },
+  { skip },
   async () => {
     const tables = fixture(demo, arrival);
     const plan = planHybridIndex(tables);
@@ -95,9 +108,7 @@ test(
 
 test(
   "a lookup verb does not decide a near tie in a small MiniLM batch",
-  {
-    skip: !process.env.CHECKPOINT_MODEL_DIR && "Set CHECKPOINT_MODEL_DIR for model integration",
-  },
+  { skip },
   async () => {
     const tables = fixture(demo, arrival);
     tables.Decisions[2][1] = tables.Decisions[1][1];

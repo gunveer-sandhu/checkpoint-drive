@@ -19,6 +19,7 @@ export function recallMemory(tabs: Tables, options: Omit<Args<"recall">, "projec
 }
 export {
   hybridBriefing,
+  inspectRetrieval,
   retrieveMemory,
   planHybridIndex,
   MODEL_ID,
