@@ -2,7 +2,7 @@
 
 **“Let’s continue Project Atlas.”** The Checkpoint Drive skill helps Codex find a project's Google Sheet by name, apply accepted decisions and pick up the last saved action. Use it on its own or alongside Project Checkpoint Kit.
 
-[Skill](skills/checkpoint-drive/SKILL.md) · [v0.4.0 release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.4.0) · [Agent testing](#community-agent-tests) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Skill](skills/checkpoint-drive/SKILL.md) · [v0.5.0 release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.5.0) · [Agent testing](#community-agent-tests) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## Install in Codex
 
@@ -11,7 +11,7 @@ Start with Google Drive connected in Codex. The connection needs Drive search an
 Paste this instruction into Codex.
 
 ```text
-Use $skill-installer to install https://github.com/gunveer-sandhu/checkpoint-drive/tree/v0.4.0/skills/checkpoint-drive
+Use $skill-installer to install https://github.com/gunveer-sandhu/checkpoint-drive/tree/v0.5.0/skills/checkpoint-drive
 ```
 
 The self-contained skill uses your existing Google connection directly. It needs no additional sign-in, API credentials, CLI, MCP server or custom integration code.
@@ -64,7 +64,7 @@ Give a work area when it matters, for example “Resume Atlas for the billing sc
 
 ## Optional hybrid retrieval in this checkout
 
-An opt-in [hybrid memory](skills/checkpoint-drive/references/hybrid.md) uses four extra tabs for entities, typed links, keywords and compact vectors. The existing seven tabs remain authoritative. The graph works without a local model. Semantic ranking uses a separately installed CPU encoder. The published v0.4.0 installer above predates this feature.
+An opt-in [hybrid memory](skills/checkpoint-drive/references/hybrid.md) uses four extra tabs for entities, typed links, keywords and compact vectors. The existing seven tabs remain authoritative. The graph works without a local model. Semantic ranking uses a separately installed CPU encoder.
 
 Try the [synthetic retrieval checks](docs/hybrid-benchmark.md) before enabling the extension on a real project.
 
@@ -90,7 +90,7 @@ These are community observations for a local MCP server. They cover one client v
 <summary>Agent results and testing issues</summary>
 
 <!-- compatibility:start -->
-| Agent | Latest reports for 0.4.0 | Community test |
+| Agent | Latest reports for 0.5.0 | Community test |
 | --- | --- | --- |
 | [Antigravity CLI](https://antigravity.google/docs/mcp/?tab=cli) | Awaiting report | [#2](https://github.com/gunveer-sandhu/checkpoint-drive/issues/2) |
 | [Antigravity IDE](https://antigravity.google/docs/mcp/?tab=ide) | Awaiting report | [#3](https://github.com/gunveer-sandhu/checkpoint-drive/issues/3) |
@@ -122,10 +122,10 @@ These are community observations for a local MCP server. They cover one client v
 
 ## Optional Node.js package
 
-The separate package provides a CLI, local MCP server and developer adapters. To try the in-memory demo with Node.js 22.14 or newer, download `checkpoint-drive-0.4.0.tgz` from the [release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.4.0). Run these commands beside the archive.
+The separate package provides a CLI, local MCP server and developer adapters. To try the in-memory demo with Node.js 22.14 or newer, download `checkpoint-drive-0.5.0.tgz` from the [release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.5.0). Run these commands beside the archive.
 
 ```sh
-npm install --prefix ./checkpoint-local --offline --ignore-scripts --no-audit --no-fund ./checkpoint-drive-0.4.0.tgz
+npm install --prefix ./checkpoint-local --offline --ignore-scripts --no-audit --no-fund ./checkpoint-drive-0.5.0.tgz
 ./checkpoint-local/node_modules/.bin/checkpoint-drive --demo resume_project '{"project":"Project Atlas"}'
 ```
 
