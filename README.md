@@ -4,6 +4,8 @@
 
 [Skill](skills/checkpoint-drive/SKILL.md) · [v0.6.0 release](https://github.com/gunveer-sandhu/checkpoint-drive/releases/tag/v0.6.0) · [Agent testing](#community-agent-tests) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
+[See how teammates share project context with Google Drive](https://wholeloom.com/guides/shared-ai-project-context/).
+
 ## Install in Codex
 
 Start with Google Drive connected in Codex. The connection needs Drive search and Sheets metadata and cell reads. Saving requires Sheets batch updates. Creating a new memory also requires permission to create files.
